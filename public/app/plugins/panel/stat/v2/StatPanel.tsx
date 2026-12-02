@@ -97,7 +97,7 @@ export const StatPanel = memo(
                   )}
                   size={size}
                   showBasis={comparison.form === 'full'}
-                  inline={size === 'small'}
+                  inline={size !== 'large'}
                 />
               )
             }
