@@ -244,7 +244,7 @@ func TestCallRouteReturnsStreamSendError(t *testing.T) {
 
 func TestCallRouteWithoutOptionalRequestFields(t *testing.T) {
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "context value")
+	ctx := context.WithValue(t.Context(), contextKey{}, "context value")
 	sender := newTestCallRouteResponseSender()
 	sender.ctx = ctx
 
@@ -269,7 +269,7 @@ func TestCallRouteWithoutOptionalRequestFields(t *testing.T) {
 }
 
 func TestResourceFromContextIgnoresUnexpectedValue(t *testing.T) {
-	ctx := context.WithValue(context.Background(), routeInfoKey{}, "not route info")
+	ctx := context.WithValue(t.Context(), routeInfoKey{}, "not route info")
 
 	require.Nil(t, ResourceFromContext(ctx))
 }

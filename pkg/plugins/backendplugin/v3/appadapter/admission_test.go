@@ -81,7 +81,7 @@ func newAdmissionReviewRequest(op pluginv3.AdmissionReviewRequest_Operation, obj
 	return req
 }
 
-func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
+func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // one case per admission outcome
 	t.Run("allows and decodes the object when validation and mutation pass", func(t *testing.T) {
 		var gotReq *app.AdmissionRequest
 		a := NewAdmissionAdapter(&admissionFakeApp{
@@ -95,7 +95,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 		objBytes := marshalFoo(t, "foo1", "hello")
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, objBytes, nil)
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -131,7 +131,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "forbidden"), nil)
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -155,7 +155,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, marshalFoo(t, "foo1", "hello"), marshalFoo(t, "foo1", "hello"))
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -187,7 +187,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, nil, nil)
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -237,7 +237,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -263,7 +263,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -300,7 +300,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}
@@ -331,7 +331,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) {
 
 		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_DELETE, nil, marshalFoo(t, "foo1", "hello"))
 
-		rsp, err := a.AdmissionReview(context.Background(), req)
+		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
 			t.Fatalf("AdmissionReview returned error: %v", err)
 		}

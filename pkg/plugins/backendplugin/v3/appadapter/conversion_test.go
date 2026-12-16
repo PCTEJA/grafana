@@ -52,7 +52,7 @@ func TestConversionAdapter_ConvertObjects(t *testing.T) {
 		obj2 := []byte(`{"apiVersion":"test.grafana.app/v1beta1","kind":"Foo","metadata":{"name":"b"}}`)
 		req.SetObjects([][]byte{obj1, obj2})
 
-		rsp, err := a.ConvertObjects(context.Background(), req)
+		rsp, err := a.ConvertObjects(t.Context(), req)
 		if err != nil {
 			t.Fatalf("ConvertObjects returned error: %v", err)
 		}
@@ -110,7 +110,7 @@ func TestConversionAdapter_ConvertObjects(t *testing.T) {
 		req.SetTarget(newConvertGVK("test.grafana.app", "v2", "Foo"))
 		req.SetObjects([][]byte{good, bad, good})
 
-		rsp, err := a.ConvertObjects(context.Background(), req)
+		rsp, err := a.ConvertObjects(t.Context(), req)
 		if err != nil {
 			t.Fatalf("ConvertObjects returned error: %v", err)
 		}
@@ -136,7 +136,7 @@ func TestConversionAdapter_ConvertObjects(t *testing.T) {
 		req.SetTarget(newConvertGVK("test.grafana.app", "v2", "Foo"))
 		req.SetObjects([][]byte{[]byte(`{"apiVersion":"test.grafana.app/v1","kind":"Foo","metadata":{"name":"a"}}`)})
 
-		rsp, err := a.ConvertObjects(context.Background(), req)
+		rsp, err := a.ConvertObjects(t.Context(), req)
 		require.NoError(t, err)
 		status := rsp.GetError()
 		require.NotNil(t, status)
@@ -157,7 +157,7 @@ func TestConversionAdapter_ConvertObjects(t *testing.T) {
 		req := &pluginv3.ConvertObjectsRequest{}
 		req.SetTarget(newConvertGVK("test.grafana.app", "v2", "Foo"))
 		req.SetObjects([][]byte{raw})
-		rsp, err := a.ConvertObjects(context.Background(), req)
+		rsp, err := a.ConvertObjects(t.Context(), req)
 		require.NoError(t, err)
 		require.Nil(t, rsp.GetError())
 		require.Len(t, rsp.GetConverted(), 1)
@@ -185,7 +185,7 @@ func TestConversionAdapter_ConvertObjects(t *testing.T) {
 			req.SetTarget(newConvertGVK("test.grafana.app", "v2", "Foo"))
 			req.SetObjects([][]byte{good, tt.raw, good})
 
-			rsp, err := a.ConvertObjects(context.Background(), req)
+			rsp, err := a.ConvertObjects(t.Context(), req)
 			require.NoError(t, err)
 			require.Equal(t, "parse-error", rsp.GetUid())
 			require.NotNil(t, rsp.GetError())
@@ -207,7 +207,7 @@ func TestConversionAdapter_ConvertObjects(t *testing.T) {
 		req := &pluginv3.ConvertObjectsRequest{}
 		req.SetUid("uid-3")
 
-		rsp, err := a.ConvertObjects(context.Background(), req)
+		rsp, err := a.ConvertObjects(t.Context(), req)
 		if err != nil {
 			t.Fatalf("ConvertObjects returned error: %v", err)
 		}

@@ -41,7 +41,7 @@ func TestHandlerFunc(t *testing.T) {
 	}
 	handler := HandlerFunc(grpcClient)
 
-	ctx := WithRouteInfo(context.Background(), RouteInfo{
+	ctx := WithRouteInfo(t.Context(), RouteInfo{
 		Group:     "example.grafana.app",
 		Version:   "v1alpha1",
 		Namespace: "tenant-1",

@@ -134,7 +134,8 @@ func BenchmarkHandlerFunc(b *testing.B) {
 		"X-Request-Id":  {"2f0b8e6c-6a1e-4b8f-9c55-1d2e3f4a5b6c"},
 	}
 	chunk := bytes.Repeat([]byte("x"), 1024)
-	streamed := []*pluginv3.CallRouteResponse{callRouteResponse(http.StatusOK, headers, chunk)}
+	streamed := make([]*pluginv3.CallRouteResponse, 0, 100)
+	streamed = append(streamed, callRouteResponse(http.StatusOK, headers, chunk))
 	for range 99 {
 		streamed = append(streamed, callRouteResponse(0, nil, chunk))
 	}

@@ -70,7 +70,7 @@ func newStream() *fakeStream {
 	return &fakeStream{ctx: context.Background()}
 }
 
-func TestRouteAdapter_CallRoute(t *testing.T) {
+func TestRouteAdapter_CallRoute(t *testing.T) { //nolint:gocyclo // one case per route outcome
 	t.Run("delegates to app.CallCustomRoute and streams the response", func(t *testing.T) {
 		var gotReq *app.CustomRouteRequest
 		a := NewRouteAdapter(&fakeApp{
@@ -380,7 +380,7 @@ func TestRouteAdapter_RequestInfo(t *testing.T) {
 				}
 			}
 
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			called := false
 			a := NewRouteAdapter(&fakeApp{
@@ -583,7 +583,7 @@ func (a *handlerProviderApp) ProvideRouteHandler() (http.Handler, error) {
 
 func TestNewRouteAdapter_HandlerProvider(t *testing.T) {
 	t.Run("handler receives server request and context", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		called := false
 		a := &handlerProviderApp{handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

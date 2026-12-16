@@ -102,7 +102,7 @@ func readBody(r *http.Request) ([]byte, error) {
 		b = b[:len(b)+n]
 		if err != nil {
 			// As io.ReadAll, which a wrapped EOF does not end either.
-			if err == io.EOF { //nolint:errorlint // Read returns io.EOF itself.
+			if err == io.EOF { //nolint:errorlint // only a bare EOF ends the stream; a wrapped one is an error //nolint:errorlint // Read returns io.EOF itself.
 				return b, nil
 			}
 			return b, err
@@ -217,7 +217,7 @@ func forwardResponse(w http.ResponseWriter, stream pluginv3.RouteService_CallRou
 	controller := http.NewResponseController(w)
 	for {
 		resp, err := stream.Recv()
-		if err == io.EOF {
+		if err == io.EOF { //nolint:errorlint // only a bare EOF ends the stream; a wrapped one is an error
 			return
 		}
 		if err != nil {
