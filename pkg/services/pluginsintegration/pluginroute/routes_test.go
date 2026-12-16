@@ -24,7 +24,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -755,12 +755,12 @@ func TestRouteHandlerDoesNotForwardCredentials(t *testing.T) {
 // fakeRouteClient records the request and returns an empty response stream.
 type fakeRouteClient struct {
 	clientv3.Client
-	req *pluginv3.CallRouteRequest
+	req *pluginproto.CallRouteRequest
 	ctx context.Context
 	err error
 }
 
-func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -769,10 +769,10 @@ func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRoute
 }
 
 type fakeRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 }
 
-func (*fakeRouteStream) Recv() (*pluginv3.CallRouteResponse, error) { return nil, io.EOF }
+func (*fakeRouteStream) Recv() (*pluginproto.CallRouteResponse, error) { return nil, io.EOF }
 
 // recordingGetter stands in for the per-GVR storage lookup built in
 // UpdateAPIGroupInfo.

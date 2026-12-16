@@ -8,13 +8,13 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
 // Make sure ConversionAdapter implements the service interface. This is important to
 // do since otherwise we will only get a not implemented error response from
 // the plugin at runtime.
-var _ pluginv3.ConversionServiceServer = (*ConversionAdapter)(nil)
+var _ pluginproto.ConversionServiceServer = (*ConversionAdapter)(nil)
 
 // ConversionAdapter implements the v3 conversion service in terms of an
 // app-sdk App.
@@ -22,21 +22,21 @@ var _ pluginv3.ConversionServiceServer = (*ConversionAdapter)(nil)
 // Experimental: Plugin protocol v3 is a work in progress and may change or be
 // removed without notice.
 type ConversionAdapter struct {
-	pluginv3.UnimplementedConversionServiceServer
+	pluginproto.UnimplementedConversionServiceServer
 
 	app app.App
 }
 
-// NewConversionAdapter returns a [pluginv3.ConversionServiceServer] backed by a.
+// NewConversionAdapter returns a [pluginproto.ConversionServiceServer] backed by a.
 func NewConversionAdapter(a app.App) *ConversionAdapter {
 	return &ConversionAdapter{app: a}
 }
 
-// ConvertObjects implements [pluginv3.ConversionServiceServer] by translating
+// ConvertObjects implements [pluginproto.ConversionServiceServer] by translating
 // each object into an app.ConversionRequest and delegating to the app-sdk
 // App's Convert. Conversion stops at the first object that fails to convert.
-func (a *ConversionAdapter) ConvertObjects(ctx context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	rsp := &pluginv3.ConvertObjectsResponse{}
+func (a *ConversionAdapter) ConvertObjects(ctx context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(req.GetUid())
 
 	target := req.GetTarget()
@@ -45,7 +45,7 @@ func (a *ConversionAdapter) ConvertObjects(ctx context.Context, req *pluginv3.Co
 		Version: target.GetVersion(),
 		Kind:    target.GetKind(),
 	}
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
 	for _, obj := range req.GetObjects() {
 		sourceGVK, err := json.DefaultMetaFactory.Interpret(obj)
 		if err != nil {
@@ -70,7 +70,7 @@ func (a *ConversionAdapter) ConvertObjects(ctx context.Context, req *pluginv3.Co
 			return rsp, nil
 		}
 
-		item := &pluginv3.ConvertObjectsResponse_Object{}
+		item := &pluginproto.ConvertObjectsResponse_Object{}
 		item.SetRaw(result.Raw)
 		converted = append(converted, item)
 	}

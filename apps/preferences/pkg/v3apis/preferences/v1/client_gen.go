@@ -2,7 +2,8 @@ package v1
 
 import (
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 
@@ -44,7 +45,7 @@ func (c *CustomRouteClient) MergedPreferences(ctx context.Context, namespace str
 		return nil, err
 	}
 	cast := Preferences{}
-	err = json.Unmarshal(resp, &cast)
+	err = json.Unmarshal(resp, &cast, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return nil, fmt.Errorf("unable to unmarshal response bytes into Preferences: %w", err)
 	}

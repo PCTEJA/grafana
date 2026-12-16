@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/apiclient"
 	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/grafanaclient"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
@@ -230,7 +231,7 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	return serveCoreApp(pluginID, manifest, appadapter.ServeOpts(a))
+	return serveCoreApp(pluginID, manifest, appadapter.Handlers(a))
 }
 
 // newCoreAppFromHandlers gives a v3 app a client for Grafana's API that acts
@@ -242,7 +243,7 @@ func newCoreAppFromHandlers(a v3CoreApp, cfg *setting.Cfg, pluginAuth *pluginaut
 	}
 	pluginID := coreAppPluginID(manifest.Group)
 	if a.handlers == nil {
-		return serveCoreApp(pluginID, manifest, grpcplugin.ServerOptions{})
+		return serveCoreApp(pluginID, manifest, plugin.Handlers{})
 	}
 	// The client a plugin process uses. Its tokens are signed in this process,
 	// under the policy the local token exchange applies to a plugin process.
@@ -263,16 +264,7 @@ func newCoreAppFromHandlers(a v3CoreApp, cfg *setting.Cfg, pluginAuth *pluginaut
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	opts := grpcplugin.ServerOptions{
-		RouteHandler: handlers.RouteHandler,
-		Admission:    handlers.Admission,
-		Conversion:   handlers.Conversion,
-		DataQuery:    handlers.DataQuery,
-	}
-	if handlers.Health != nil {
-		opts.Health = handlers.Health.CheckHealth
-	}
-	return serveCoreApp(pluginID, manifest, opts)
+	return serveCoreApp(pluginID, manifest, handlers)
 }
 
 // coreAppKubeConfig issues the core app's access policy token, and returns
@@ -294,17 +286,18 @@ func coreAppKubeConfig(pluginID string, manifest *app.ManifestData, pluginAuth *
 	return kubeConfig, nil
 }
 
-// serveCoreApp serves opts from an in-process client that accepts the tokens
-// Grafana issues for the app.
-func serveCoreApp(pluginID string, manifest *app.ManifestData, opts grpcplugin.ServerOptions) (CoreApp, error) {
+// serveCoreApp serves handlers from an in-process client that accepts the
+// tokens Grafana issues for the app.
+func serveCoreApp(pluginID string, manifest *app.ManifestData, handlers plugin.Handlers) (CoreApp, error) {
 	keys, err := v3.LocalKeyRetriever()
 	if err != nil {
 		return CoreApp{}, err
 	}
-	opts.PluginID = pluginID
-	opts.Authentication.Authenticator = authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(
-		authn.VerifierConfig{AllowedAudiences: []string{pluginID, manifest.Group}}, keys))
-	client, _, err := v3.NewInProcessClient(opts) // lives as long as the process
+	opts := grpcplugin.ServiceOptions{PluginID: pluginID, Authentication: auth.Settings{
+		Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(
+			authn.VerifierConfig{AllowedAudiences: []string{pluginID, manifest.Group}}, keys)),
+	}}
+	client, _, err := grpcplugin.NewInProcessClient(handlers, opts) // lives as long as the process
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}

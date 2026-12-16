@@ -16,7 +16,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/resource"
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
 func testKind() resource.Kind {
@@ -67,13 +67,13 @@ func (a *admissionFakeApp) Mutate(ctx context.Context, req *app.AdmissionRequest
 	return a.mutate(ctx, req)
 }
 
-func newAdmissionReviewRequest(op pluginv3.AdmissionReviewRequest_Operation, objectBytes, oldObjectBytes []byte) *pluginv3.AdmissionReviewRequest {
-	kind := &pluginv3.GroupVersionKind{}
+func newAdmissionReviewRequest(op pluginproto.AdmissionReviewRequest_Operation, objectBytes, oldObjectBytes []byte) *pluginproto.AdmissionReviewRequest {
+	kind := &pluginproto.GroupVersionKind{}
 	kind.SetGroup("test.grafana.app")
 	kind.SetVersion("v1alpha1")
 	kind.SetKind("Foo")
 
-	req := &pluginv3.AdmissionReviewRequest{}
+	req := &pluginproto.AdmissionReviewRequest{}
 	req.SetOperation(op)
 	req.SetKind(kind)
 	req.SetObjectBytes(objectBytes)
@@ -93,7 +93,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 		})
 
 		objBytes := marshalFoo(t, "foo1", "hello")
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, objBytes, nil)
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_CREATE, objBytes, nil)
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -129,7 +129,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 			},
 		})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "forbidden"), nil)
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "forbidden"), nil)
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -153,7 +153,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 			},
 		})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, marshalFoo(t, "foo1", "hello"), marshalFoo(t, "foo1", "hello"))
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_UPDATE, marshalFoo(t, "foo1", "hello"), marshalFoo(t, "foo1", "hello"))
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -185,7 +185,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 		}
 		a := NewAdmissionAdapter(&admissionFakeApp{managedKinds: []resource.Kind{other}})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, nil, nil)
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_CREATE, nil, nil)
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -235,7 +235,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 			},
 		})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -261,7 +261,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 			},
 		})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -298,7 +298,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 			},
 		})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_CREATE, marshalFoo(t, "foo1", "hello"), nil)
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {
@@ -329,7 +329,7 @@ func TestAdmissionAdapter_AdmissionReview(t *testing.T) { //nolint:gocyclo // on
 			},
 		})
 
-		req := newAdmissionReviewRequest(pluginv3.AdmissionReviewRequest_OPERATION_DELETE, nil, marshalFoo(t, "foo1", "hello"))
+		req := newAdmissionReviewRequest(pluginproto.AdmissionReviewRequest_OPERATION_DELETE, nil, marshalFoo(t, "foo1", "hello"))
 
 		rsp, err := a.AdmissionReview(t.Context(), req)
 		if err != nil {

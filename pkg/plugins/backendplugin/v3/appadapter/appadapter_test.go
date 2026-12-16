@@ -5,25 +5,25 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
-type dataDiagnosticsApp struct {
+type dataHealthApp struct {
 	fakeApp
-	pluginv3.UnimplementedDataServiceServer
-	pluginv3.UnimplementedDiagnosticsServiceServer
+	pluginproto.UnimplementedDataServiceServer
+	pluginproto.UnimplementedHealthServiceServer
 }
 
-func TestServeOptsBindsOptionalServices(t *testing.T) {
-	app := &dataDiagnosticsApp{}
-	opts := ServeOpts(app)
-	require.Same(t, app, opts.DataQuery)
-	require.NotNil(t, opts.Health)
-	require.NotNil(t, opts.Admission)
-	require.NotNil(t, opts.Conversion)
-	require.NotNil(t, opts.RouteHandler)
+func TestHandlersBindsOptionalServices(t *testing.T) {
+	app := &dataHealthApp{}
+	handlers := Handlers(app)
+	require.Same(t, app, handlers.DataQuery)
+	require.NotNil(t, handlers.Health)
+	require.NotNil(t, handlers.Admission)
+	require.NotNil(t, handlers.Conversion)
+	require.NotNil(t, handlers.RouteHandler)
 
-	opts = ServeOpts(&fakeApp{})
-	require.Nil(t, opts.DataQuery)
-	require.Nil(t, opts.Health)
+	handlers = Handlers(&fakeApp{})
+	require.Nil(t, handlers.DataQuery)
+	require.Nil(t, handlers.Health)
 }

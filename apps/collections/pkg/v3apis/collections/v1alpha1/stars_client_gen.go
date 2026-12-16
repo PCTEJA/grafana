@@ -2,7 +2,8 @@ package v1alpha1
 
 import (
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 
@@ -37,37 +38,10 @@ func (c *StarsClient) List(ctx context.Context, namespace string, opts resource.
 }
 
 func (c *StarsClient) ListAll(ctx context.Context, namespace string, opts resource.ListOptions) (*StarsList, error) {
-	resp, err := c.client.List(ctx, namespace, resource.ListOptions{
-		ResourceVersion: opts.ResourceVersion,
-		Limit:           opts.Limit,
-		LabelFilters:    opts.LabelFilters,
-		FieldSelectors:  opts.FieldSelectors,
-	})
-	if err != nil {
-		return nil, err
-	}
-	for resp.GetContinue() != "" {
-		page, err := c.client.List(ctx, namespace, resource.ListOptions{
-			Continue:        resp.GetContinue(),
-			ResourceVersion: opts.ResourceVersion,
-			Limit:           opts.Limit,
-			LabelFilters:    opts.LabelFilters,
-			FieldSelectors:  opts.FieldSelectors,
-		})
-		if err != nil {
-			return nil, err
-		}
-		resp.SetContinue(page.GetContinue())
-		resp.SetResourceVersion(page.GetResourceVersion())
-		resp.SetItems(append(resp.GetItems(), page.GetItems()...))
-	}
-	return resp, nil
+	return c.client.ListAll(ctx, namespace, opts)
 }
 
 func (c *StarsClient) Create(ctx context.Context, obj *Stars, opts resource.CreateOptions) (*Stars, error) {
-	// Make sure apiVersion and kind are set
-	obj.APIVersion = GroupVersion.Identifier()
-	obj.Kind = StarsKind().Kind()
 	return c.client.Create(ctx, obj, opts)
 }
 
@@ -83,13 +57,26 @@ func (c *StarsClient) Delete(ctx context.Context, identifier resource.Identifier
 	return c.client.Delete(ctx, identifier, opts)
 }
 
+// RemoveStarRequestPath holds the parameters in the path /update/{group}/{kind}/{id}.
+type RemoveStarRequestPath struct {
+	Group string
+	Kind  string
+	Id    string
+}
+
 type RemoveStarRequest struct {
+	Path    RemoveStarRequestPath
 	Headers http.Header
 }
 
 func (c *StarsClient) RemoveStar(ctx context.Context, identifier resource.Identifier, request RemoveStarRequest) (*Stars, error) {
 	resp, err := c.client.SubresourceRequest(ctx, identifier, resource.CustomRouteRequestOptions{
-		Path:    "/update/{group}/{kind}/{id}",
+		Path: "/update/{group}/{kind}/{id}",
+		PathParams: map[string]string{
+			"group": request.Path.Group,
+			"kind":  request.Path.Kind,
+			"id":    request.Path.Id,
+		},
 		Verb:    "DELETE",
 		Headers: request.Headers,
 	})
@@ -97,20 +84,33 @@ func (c *StarsClient) RemoveStar(ctx context.Context, identifier resource.Identi
 		return nil, err
 	}
 	cast := Stars{}
-	err = json.Unmarshal(resp, &cast)
+	err = json.Unmarshal(resp, &cast, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return nil, fmt.Errorf("unable to unmarshal response bytes into Stars: %w", err)
 	}
 	return &cast, nil
 }
 
+// AddStarRequestPath holds the parameters in the path /update/{group}/{kind}/{id}.
+type AddStarRequestPath struct {
+	Group string
+	Kind  string
+	Id    string
+}
+
 type AddStarRequest struct {
+	Path    AddStarRequestPath
 	Headers http.Header
 }
 
 func (c *StarsClient) AddStar(ctx context.Context, identifier resource.Identifier, request AddStarRequest) (*Stars, error) {
 	resp, err := c.client.SubresourceRequest(ctx, identifier, resource.CustomRouteRequestOptions{
-		Path:    "/update/{group}/{kind}/{id}",
+		Path: "/update/{group}/{kind}/{id}",
+		PathParams: map[string]string{
+			"group": request.Path.Group,
+			"kind":  request.Path.Kind,
+			"id":    request.Path.Id,
+		},
 		Verb:    "PUT",
 		Headers: request.Headers,
 	})
@@ -118,7 +118,7 @@ func (c *StarsClient) AddStar(ctx context.Context, identifier resource.Identifie
 		return nil, err
 	}
 	cast := Stars{}
-	err = json.Unmarshal(resp, &cast)
+	err = json.Unmarshal(resp, &cast, jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return nil, fmt.Errorf("unable to unmarshal response bytes into Stars: %w", err)
 	}

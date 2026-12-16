@@ -16,7 +16,7 @@ import (
 	"k8s.io/apiserver/pkg/warning"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
@@ -88,11 +88,11 @@ func (s *conversionSerializer) DecodeBatch(ctx context.Context, data [][]byte) (
 	if len(objects) == 0 {
 		return results, nil
 	}
-	target := &pluginv3.GroupVersionKind{}
+	target := &pluginproto.GroupVersionKind{}
 	target.SetGroup(s.gvk.Group)
 	target.SetVersion(s.gvk.Version)
 	target.SetKind(s.gvk.Kind)
-	req := &pluginv3.ConvertObjectsRequest{}
+	req := &pluginproto.ConvertObjectsRequest{}
 	req.SetTarget(target)
 	if namespace != "" {
 		req.SetNamespace(namespace)

@@ -15,7 +15,7 @@ import (
 // CoreApp is an app Grafana runs in its own process and serves through the
 // router, in place of the group's embedded API server implementation. Its
 // client authenticates requests like a plugin process does (see
-// v3.NewInProcessClient), so the app acts as the caller as an external one
+// grpcplugin.NewInProcessClient), so the app acts as the caller as an external one
 // would.
 type CoreApp struct {
 	// PluginID is the app's identity: the audience of the tokens it is called

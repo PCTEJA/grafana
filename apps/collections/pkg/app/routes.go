@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 
 	"github.com/grafana/grafana/apps/collections/pkg/v3apis/collections/v1alpha1"
 )
@@ -58,7 +59,7 @@ func (r *starsRoutes) update(w http.ResponseWriter, req *http.Request) {
 	item := starItem{group: req.PathValue("group"), kind: req.PathValue("kind"), id: req.PathValue("id")}
 	remove := req.Method == http.MethodDelete
 
-	stars, err := parentStars(resource.RouteRequestInfoFrom(req.Context()))
+	stars, err := parentStars(routes.RequestFromContext(req.Context()).GetResource().GetRaw())
 	if err != nil {
 		writeStatus(w, err)
 		return
@@ -120,12 +121,12 @@ func (r *starsRoutes) write(ctx context.Context, ident resource.Identifier, star
 }
 
 // parentStars is the stored object, or nil when there is none.
-func parentStars(info *resource.RouteRequestInfo) (*v1alpha1.Stars, error) {
-	if info == nil || len(info.Parent) == 0 {
+func parentStars(raw []byte) (*v1alpha1.Stars, error) {
+	if len(raw) == 0 {
 		return nil, nil
 	}
 	stars := &v1alpha1.Stars{}
-	if err := json.Unmarshal(info.Parent, stars); err != nil {
+	if err := json.Unmarshal(raw, stars); err != nil {
 		return nil, apierrors.NewInternalError(fmt.Errorf("reading the stars object: %w", err))
 	}
 	return stars, nil

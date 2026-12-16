@@ -14,7 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 
@@ -22,7 +22,7 @@ import (
 	v1 "github.com/grafana/grafana/apps/preferences/pkg/v3apis/preferences/v1"
 )
 
-func review(t *testing.T, config *Config, version string, op pluginv3.AdmissionReviewRequest_Operation, spec v1.PreferencesSpec) *pluginv3.AdmissionReviewResponse {
+func review(t *testing.T, config *Config, version string, op pluginproto.AdmissionReviewRequest_Operation, spec v1.PreferencesSpec) *pluginproto.AdmissionReviewResponse {
 	t.Helper()
 	raw, err := json.Marshal(&v1.Preferences{
 		TypeMeta:   metav1.TypeMeta{APIVersion: v1.APIGroup + "/" + version, Kind: "Preferences"},
@@ -30,9 +30,9 @@ func review(t *testing.T, config *Config, version string, op pluginv3.AdmissionR
 		Spec:       spec,
 	})
 	require.NoError(t, err)
-	rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginv3.AdmissionReviewRequest_builder{
+	rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginproto.AdmissionReviewRequest_builder{
 		Operation:   op.Enum(),
-		Kind:        pluginv3.GroupVersionKind_builder{Group: new(v1.APIGroup), Version: &version, Kind: new("Preferences")}.Build(),
+		Kind:        pluginproto.GroupVersionKind_builder{Group: new(v1.APIGroup), Version: &version, Kind: new("Preferences")}.Build(),
 		ObjectBytes: raw,
 	}.Build())
 	require.NoError(t, err)
@@ -41,10 +41,10 @@ func review(t *testing.T, config *Config, version string, op pluginv3.AdmissionR
 
 func TestAdmission(t *testing.T) {
 	config := &Config{IsValidTheme: func(id string) bool { return slices.Contains([]string{"dark", "light", "system"}, id) }}
-	validate := func(spec v1.PreferencesSpec) *pluginv3.AdmissionReviewResponse {
-		return review(t, config, v1.APIVersion, pluginv3.AdmissionReviewRequest_OPERATION_CREATE, spec)
+	validate := func(spec v1.PreferencesSpec) *pluginproto.AdmissionReviewResponse {
+		return review(t, config, v1.APIVersion, pluginproto.AdmissionReviewRequest_OPERATION_CREATE, spec)
 	}
-	fields := func(t *testing.T, rsp *pluginv3.AdmissionReviewResponse) (names []string, types []metav1.CauseType) {
+	fields := func(t *testing.T, rsp *pluginproto.AdmissionReviewResponse) (names []string, types []metav1.CauseType) {
 		t.Helper()
 		require.False(t, rsp.GetAllowed())
 		require.Equal(t, int32(http.StatusUnprocessableEntity), rsp.GetError().GetCode())
@@ -96,24 +96,24 @@ func TestAdmission(t *testing.T) {
 	})
 
 	t.Run("v1alpha1 is validated the same way", func(t *testing.T) {
-		names, _ := fields(t, review(t, config, "v1alpha1", pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, v1.PreferencesSpec{Theme: new("bogus")}))
+		names, _ := fields(t, review(t, config, "v1alpha1", pluginproto.AdmissionReviewRequest_OPERATION_UPDATE, v1.PreferencesSpec{Theme: new("bogus")}))
 		require.Equal(t, []string{"spec.theme"}, names)
 	})
 
 	t.Run("a delete is not validated", func(t *testing.T) {
-		rsp := review(t, config, v1.APIVersion, pluginv3.AdmissionReviewRequest_OPERATION_DELETE, v1.PreferencesSpec{Theme: new("bogus")})
+		rsp := review(t, config, v1.APIVersion, pluginproto.AdmissionReviewRequest_OPERATION_DELETE, v1.PreferencesSpec{Theme: new("bogus")})
 		require.True(t, rsp.GetAllowed())
 	})
 
 	t.Run("without a theme check any theme is accepted", func(t *testing.T) {
-		rsp := review(t, &Config{}, v1.APIVersion, pluginv3.AdmissionReviewRequest_OPERATION_CREATE, v1.PreferencesSpec{Theme: new("bogus")})
+		rsp := review(t, &Config{}, v1.APIVersion, pluginproto.AdmissionReviewRequest_OPERATION_CREATE, v1.PreferencesSpec{Theme: new("bogus")})
 		require.True(t, rsp.GetAllowed())
 	})
 
 	t.Run("another kind of object is a bad request", func(t *testing.T) {
-		rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginv3.AdmissionReviewRequest_builder{
-			Operation: pluginv3.AdmissionReviewRequest_OPERATION_CREATE.Enum(),
-			Kind:      pluginv3.GroupVersionKind_builder{Group: new("other.grafana.app"), Kind: new("Other")}.Build(),
+		rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginproto.AdmissionReviewRequest_builder{
+			Operation: pluginproto.AdmissionReviewRequest_OPERATION_CREATE.Enum(),
+			Kind:      pluginproto.GroupVersionKind_builder{Group: new("other.grafana.app"), Kind: new("Other")}.Build(),
 		}.Build())
 		require.NoError(t, err)
 		require.False(t, rsp.GetAllowed())

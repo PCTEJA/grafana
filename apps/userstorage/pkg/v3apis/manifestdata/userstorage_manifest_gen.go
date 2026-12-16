@@ -6,7 +6,8 @@
 package manifestdata
 
 import (
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"strings"
 
@@ -20,7 +21,7 @@ import (
 var (
 	rawSchemaUserStoragev0alpha1     = []byte(`{"UserStorage":{"properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},"spec":{"additionalProperties":false,"properties":{"data":{"additionalProperties":{"type":"string"},"description":"Data is the key:value stored in the user storage for a service.","type":"object"}},"required":["data"],"type":"object"}}`)
 	versionSchemaUserStoragev0alpha1 app.VersionSchema
-	_                                = json.Unmarshal(rawSchemaUserStoragev0alpha1, &versionSchemaUserStoragev0alpha1)
+	_                                = json.Unmarshal(rawSchemaUserStoragev0alpha1, &versionSchemaUserStoragev0alpha1, jsonv1.DefaultOptionsV1())
 )
 
 var appManifestData = app.ManifestData{

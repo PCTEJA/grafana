@@ -10,24 +10,23 @@ package appadapter
 
 import (
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
-	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 )
 
-// ServeOpts returns the server options for the admission, conversion and route
-// adapters for a, plus any DataServiceServer or health check implemented by a.
-// Callers must set its PluginID and Authentication.
-func ServeOpts(a app.App) grpcplugin.ServerOptions {
-	opts := grpcplugin.ServerOptions{
+// Handlers returns the admission, conversion and route adapters for a, plus any
+// DataServiceServer or HealthServiceServer a implements.
+func Handlers(a app.App) plugin.Handlers {
+	handlers := plugin.Handlers{
 		RouteHandler: NewRouteAdapter(a),
 		Admission:    NewAdmissionAdapter(a),
 		Conversion:   NewConversionAdapter(a),
 	}
-	if data, ok := a.(pluginv3.DataServiceServer); ok {
-		opts.DataQuery = data
+	if data, ok := a.(pluginproto.DataServiceServer); ok {
+		handlers.DataQuery = data
 	}
-	if diagnostics, ok := a.(pluginv3.DiagnosticsServiceServer); ok {
-		opts.Health = diagnostics.CheckHealth
+	if health, ok := a.(pluginproto.HealthServiceServer); ok {
+		handlers.Health = health
 	}
-	return opts
+	return handlers
 }

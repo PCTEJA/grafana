@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pluginsdk "github.com/grafana/grafana-plugin-sdk-go/backend/grpcplugin"
-	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	v3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
@@ -17,17 +17,19 @@ func TestPluginSetIncludesV3Services(t *testing.T) {
 	require.Contains(t, services, "v3-convert")
 	require.Contains(t, services, "v3-route")
 	require.Contains(t, services, "v3-data")
-	require.Contains(t, services, "v3-diagnostics")
+	require.Contains(t, services, "v3-health")
+	require.Contains(t, services, "v3-metrics")
 }
 
 func TestLoadClientV3(t *testing.T) {
 	t.Run("loads the available services", func(t *testing.T) {
 		protocol := &testClientProtocol{plugins: map[string]any{
-			"v3-admit":       pluginv3.NewAdmissionServiceClient(nil),
-			"v3-convert":     pluginv3.NewConversionServiceClient(nil),
-			"v3-route":       pluginv3.NewRouteServiceClient(nil),
-			"v3-data":        pluginv3.NewDataServiceClient(nil),
-			"v3-diagnostics": pluginv3.NewDiagnosticsServiceClient(nil),
+			"v3-admit":   pluginproto.NewAdmissionServiceClient(nil),
+			"v3-convert": pluginproto.NewConversionServiceClient(nil),
+			"v3-route":   pluginproto.NewRouteServiceClient(nil),
+			"v3-data":    pluginproto.NewDataServiceClient(nil),
+			"v3-health":  pluginproto.NewHealthServiceClient(nil),
+			"v3-metrics": pluginproto.NewMetricsServiceClient(nil),
 		}}
 
 		client := loadClientV3(protocol)
