@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 )
 

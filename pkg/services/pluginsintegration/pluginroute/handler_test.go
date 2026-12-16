@@ -27,8 +27,8 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
@@ -243,7 +243,7 @@ var errStubRoute = errors.New("the stub plugin client was called")
 
 type stubClientV3 struct{}
 
-var _ appclientv3.Client = stubClientV3{}
+var _ clientv3.Client = stubClientV3{}
 
 func (stubClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
 	return nil, errStubRoute

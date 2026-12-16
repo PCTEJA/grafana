@@ -25,8 +25,9 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/modules"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -103,12 +104,12 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	t.Cleanup(svc.GetServer().Stop)
 	keyRetriever, err := v3.LocalKeyRetriever()
 	require.NoError(t, err)
-	opts := grpcplugin.ServeOpts{
-		Authenticator:    authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever)),
-		ConversionServer: coreAppsIdentityServer{},
-		RouteServer:      coreAppsIdentityServer{},
+	opts := grpcplugin.ServerOptions{
+		Authentication: auth.Settings{Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever))},
+		Conversion:     coreAppsIdentityServer{},
+		RouteHandler:   coreAppsIdentityServer{},
 	}
-	for _, service := range opts.PluginSet() {
+	for _, service := range grpcplugin.ServerPluginSet(opts) {
 		require.NoError(t, service.(goplugin.GRPCPlugin).GRPCServer(nil, svc.GetServer()))
 	}
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))

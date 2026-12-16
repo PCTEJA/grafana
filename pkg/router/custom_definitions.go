@@ -19,9 +19,9 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	custommanifest "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
@@ -161,7 +161,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	if err != nil {
 		return nil, err
 	}
-	provider := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	provider := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, client, nil
 	}
 	// custom.grafana.app is a core group, built from Grafana's own app.
@@ -210,7 +210,7 @@ type directAppClient struct {
 	conversion *appadapter.ConversionAdapter
 }
 
-var _ appclientv3.Client = (*directAppClient)(nil)
+var _ clientv3.Client = (*directAppClient)(nil)
 
 func (c *directAppClient) AdmissionReview(ctx context.Context, in *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
 	return c.admission.AdmissionReview(ctx, in)

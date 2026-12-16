@@ -16,8 +16,8 @@ import (
 	"k8s.io/apiserver/pkg/warning"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 var testAdmissionGVK = schema.GroupVersionKind{Group: "test-app", Version: "v0alpha1", Kind: "TestKind"}
@@ -50,7 +50,7 @@ func allowed(objectBytes []byte, warnings ...string) *pluginv3.AdmissionReviewRe
 	return rsp
 }
 
-func admissionTestStore(client appclientv3.AdmissionClient, mutation, validation []app.AdmissionOperation) *Store {
+func admissionTestStore(client clientv3.AdmissionClient, mutation, validation []app.AdmissionOperation) *Store {
 	return &Store{
 		gvk:        testAdmissionGVK,
 		admission:  client,

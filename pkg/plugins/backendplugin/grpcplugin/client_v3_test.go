@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	v3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	pluginsdk "github.com/grafana/grafana-plugin-sdk-go/backend/grpcplugin"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	v3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 func TestPluginSetIncludesV3Services(t *testing.T) {

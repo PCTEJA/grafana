@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/hashicorp/go-plugin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
 
-	clientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 
 	"github.com/grafana/grafana/pkg/plugins/log"
 )
@@ -27,19 +26,17 @@ var inProcessLogger = log.New("plugins.v3.inprocess")
 // server held for the life of the process need not be stopped.
 //
 // Requests go through an in-memory gRPC connection. The plugin SDK's
-// interceptors use opts.Authenticator to verify the access token so the app's
-// kube client can act as the caller. The server requires an authenticator
-// unless opts.InsecureSkipAuthentication is set for local development.
-func NewInProcessClient(opts appgrpcplugin.ServeOpts) (clientv3.Client, func(), error) {
-	authenticator := auth.NewRequestAuthenticator(auth.Settings{
-		Authenticator:              opts.Authenticator,
-		InsecureSkipAuthentication: opts.InsecureSkipAuthentication,
-	})
+// interceptors use opts.Authentication.Authenticator to verify the access token
+// so the app's API client can act as the caller. The server requires an
+// authenticator unless opts.Authentication.InsecureSkipAuthentication is set for
+// local development.
+func NewInProcessClient(opts grpcplugin.ServerOptions) (grpcplugin.Client, func(), error) {
+	authenticator := auth.NewRequestAuthenticator(opts.Authentication)
 	server := grpc.NewServer(
 		grpc.UnaryInterceptor(authenticator.UnaryServerInterceptor()),
 		grpc.StreamInterceptor(authenticator.StreamServerInterceptor()),
 	)
-	for key, p := range opts.PluginSet() {
+	for key, p := range grpcplugin.ServerPluginSet(opts) {
 		gp, ok := p.(plugin.GRPCPlugin)
 		if !ok {
 			return nil, nil, fmt.Errorf("v3 service %q cannot be served over gRPC", key)
@@ -65,7 +62,7 @@ func NewInProcessClient(opts appgrpcplugin.ServeOpts) (clientv3.Client, func(), 
 		server.Stop()
 		return nil, nil, fmt.Errorf("connecting to the in-process v3 server: %w", err)
 	}
-	client, err := appgrpcplugin.NewClientV3FromConn(conn, appgrpcplugin.ClientV3Options{})
+	client, err := grpcplugin.NewClientV3FromConn(conn, grpcplugin.ClientV3Options{})
 	if err != nil {
 		_ = conn.Close()
 		server.Stop()

@@ -39,8 +39,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // defaultMaxResponseBytes bounds a webhook response when no limit is given.
@@ -54,7 +54,7 @@ const routeChunkBytes = 32 << 10
 // have none there either, and are bounded by the request alone.
 var admissionTimeout = 10 * time.Second
 
-var _ appclientv3.Client = (*client)(nil)
+var _ clientv3.Client = (*client)(nil)
 
 // client calls an operator written for apiextensions-apiserver
 // through the plugin v3 interface. Such an operator serves the Kubernetes
@@ -118,7 +118,7 @@ type Options struct {
 // text. Its operator.webhooks names the webhook paths. Routes do not use it.
 //
 // Deprecated: see the package documentation.
-func NewClient(host string, manifest *app.ManifestData, opts Options) (appclientv3.Client, error) {
+func NewClient(host string, manifest *app.ManifestData, opts Options) (clientv3.Client, error) {
 	base, err := url.Parse(host)
 	if err != nil {
 		return nil, fmt.Errorf("baasbridge: parsing plugin host %q: %w", host, err)
@@ -166,7 +166,7 @@ func webhookPaths(manifest *app.ManifestData) app.ManifestOperatorWebhookPropert
 // IsClient reports whether client was returned by NewClient.
 //
 // Deprecated: see the package documentation.
-func IsClient(c appclientv3.Client) bool {
+func IsClient(c clientv3.Client) bool {
 	_, ok := c.(*client)
 	return ok
 }

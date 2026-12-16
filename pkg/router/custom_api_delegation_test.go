@@ -18,10 +18,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
-	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/httpadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -89,12 +89,12 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"plugin": testDelegatePlugin, "namespace": info.Namespace})
 }
 
-func (p *fakeDelegatePlugin) client(t *testing.T) appclientv3.Client {
+func (p *fakeDelegatePlugin) client(t *testing.T) v3grpcplugin.Client {
 	t.Helper()
-	client, stop, err := v3.NewInProcessClient(appgrpcplugin.ServeOpts{
-		AdmissionServer:            p,
-		RouteServer:                httpadapter.NewServer(p),
-		InsecureSkipAuthentication: true,
+	client, stop, err := v3.NewInProcessClient(v3grpcplugin.ServerOptions{
+		Admission:      p,
+		RouteHandler:   httpadapter.NewServer(p),
+		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})
 	require.NoError(t, err)
 	t.Cleanup(stop)
@@ -189,7 +189,7 @@ func TestCustomAPIDelegatesHooksAndRoutesToItsPlugin(t *testing.T) {
 	plugin := &fakeDelegatePlugin{}
 	client := plugin.client(t)
 	var asked []string
-	group := delegatedGroup(t, func(_ context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+	group := delegatedGroup(t, func(_ context.Context, id string) (plugins.Client, v3grpcplugin.Client, error) {
 		asked = append(asked, id)
 		return nil, client, nil
 	})
@@ -250,7 +250,7 @@ func TestCustomAPIWithAnUnreachablePluginFailsItsHooks(t *testing.T) {
 func TestCustomAPIDelegatedRouteAuthorization(t *testing.T) {
 	plugin := &fakeDelegatePlugin{}
 	client := plugin.client(t)
-	group := delegatedGroup(t, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	group := delegatedGroup(t, func(context.Context, string) (plugins.Client, v3grpcplugin.Client, error) {
 		return nil, client, nil
 	})
 	path := fmt.Sprintf("/apis/%s/%s/namespaces/stacks-1/summary", manifests.GroupName("inventory", "stacks-1"), manifests.Version)

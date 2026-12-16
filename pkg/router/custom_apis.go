@@ -27,9 +27,9 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-app-sdk/resource"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -218,20 +218,20 @@ func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*stor
 
 // noPluginClient is the client provider of a runtime group without a plugin:
 // only its storage-backed kinds are served.
-func noPluginClient(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+func noPluginClient(context.Context, string) (plugins.Client, clientv3.Client, error) {
 	return nil, nil, nil
 }
 
 // unreachablePluginClient is the client provider of a runtime group whose
 // plugin this router can't reach. Its kinds are still served from storage,
 // but every admission hook and route fails, so no write skips its hooks.
-func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, appclientv3.Client, error) {
+func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, clientv3.Client, error) {
 	return nil, unreachablePlugin{pluginID: pluginID}, nil
 }
 
 type unreachablePlugin struct{ pluginID string }
 
-var _ appclientv3.Client = unreachablePlugin{}
+var _ clientv3.Client = unreachablePlugin{}
 
 func (p unreachablePlugin) err() error {
 	return apierrors.NewServiceUnavailable(fmt.Sprintf("plugin %q serves this custom API, and this router can't reach plugins yet", p.pluginID))

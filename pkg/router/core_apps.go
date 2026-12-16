@@ -7,7 +7,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 
 	"github.com/grafana/grafana/pkg/plugins"
 )
@@ -22,7 +22,7 @@ type CoreApp struct {
 	// with and the plugin_id its requests are recorded under.
 	PluginID string
 	Manifest *app.ManifestData
-	Client   appclientv3.Client
+	Client   clientv3.Client
 }
 
 // coreAppsLoader serves core apps next to the groups of the loader it wraps. A
@@ -74,7 +74,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	client := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, a.Client, nil
 	}
 	// Core apps are built from Grafana's own installers, so they may serve

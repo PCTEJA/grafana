@@ -12,14 +12,15 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 func TestInProcessClientAuthenticatesCalls(t *testing.T) {
-	client, stop, err := NewInProcessClient(grpcplugin.ServeOpts{
-		ConversionServer: inProcessConversionServer{},
-		Authenticator:    inProcessTestAuthenticator{},
+	client, stop, err := NewInProcessClient(grpcplugin.ServerOptions{
+		Conversion:     inProcessConversionServer{},
+		Authentication: auth.Settings{Authenticator: inProcessTestAuthenticator{}},
 	})
 	require.NoError(t, err)
 	t.Cleanup(stop)

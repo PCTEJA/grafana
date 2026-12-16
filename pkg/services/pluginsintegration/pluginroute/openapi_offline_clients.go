@@ -6,15 +6,15 @@ import (
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 // The offline clients stand in for dependencies BuildOpenAPI needs to register
 // routes but that are only called while serving requests.
 
-var _ appclientv3.Client = offlineClientV3{}
+var _ clientv3.Client = offlineClientV3{}
 
 // offlineClientV3 satisfies dependencies used by admission, conversion, and
 // custom routes without starting the plugin backend.

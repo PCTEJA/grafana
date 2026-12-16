@@ -24,9 +24,9 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-app-sdk/resource"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 const httpTestGroup = "widgets.ext.grafana.app"
@@ -112,7 +112,7 @@ func newHTTPTestOperator(t *testing.T) (*httptest.Server, *[]string) {
 	return server, &calls
 }
 
-func newHTTPTestClient(t *testing.T, host string) appclientv3.Client {
+func newHTTPTestClient(t *testing.T, host string) clientv3.Client {
 	t.Helper()
 	client, err := NewClient(host, httpTestManifest(), Options{RouteCredentials: httpTestCredentials})
 	require.NoError(t, err)

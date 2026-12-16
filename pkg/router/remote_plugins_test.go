@@ -24,10 +24,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	sdkbackend "github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -478,10 +478,10 @@ func TestPluginConnectionClosesWithItsLastHandler(t *testing.T) {
 // when the load panics and the router recovers it.
 func TestPluginBackendLoadFailureReleases(t *testing.T) {
 	for name, client := range map[string]PluginClientProvider{
-		"error": func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		"error": func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, nil, errors.New("unreachable")
 		},
-		"panic": func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		"panic": func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			panic("unreachable")
 		},
 	} {
@@ -561,7 +561,7 @@ func TestPluginSettingsStoreLifecycle(t *testing.T) {
 			}
 			plugin := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}}
 			loadSettingsManifest(t.Context(), &plugin)
-			b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+			b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 				return struct{ plugins.Client }{}, nil, nil
 			}, deps)
 			require.NoError(t, err)

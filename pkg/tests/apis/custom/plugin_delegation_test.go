@@ -27,10 +27,10 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
-	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/httpadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -310,20 +310,22 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // it, with the v3 client the router calls it through.
 type delegateBackend struct {
 	*pluginfakes.FakeBackendPlugin
-	client appclientv3.Client
+	client v3grpcplugin.Client
 }
 
-func (b delegateBackend) ClientV3(context.Context) (appclientv3.Client, bool) { return b.client, true }
+func (b delegateBackend) ClientV3(context.Context) (v3grpcplugin.Client, bool) {
+	return b.client, true
+}
 
 // registerDelegatePlugin adds the fake plugin to the running server's
 // registry, served over gRPC in this process.
 func registerDelegatePlugin(t *testing.T, helper *apis.K8sTestHelper, plugin *fakeDelegatePlugin) {
 	t.Helper()
-	client, stop, err := v3.NewInProcessClient(appgrpcplugin.ServeOpts{
-		AdmissionServer: plugin,
-		RouteServer:     httpadapter.NewServer(plugin),
+	client, stop, err := v3.NewInProcessClient(v3grpcplugin.ServerOptions{
+		Admission:    plugin,
+		RouteHandler: httpadapter.NewServer(plugin),
 		// Grafana signs no tokens for it: the test configures its own signing keys.
-		InsecureSkipAuthentication: true,
+		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})
 	require.NoError(t, err)
 	t.Cleanup(stop)

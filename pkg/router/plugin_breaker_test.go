@@ -13,9 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sony/gobreaker/v2"
@@ -30,7 +30,7 @@ import (
 )
 
 type stubPluginClientV3 struct {
-	appclientv3.Client
+	clientv3.Client
 	panicValue any
 	err        error
 	calls      int
@@ -266,7 +266,7 @@ func TestPluginStreamClosesHalfOpenBreakerOnFirstResponse(t *testing.T) {
 // These clients allow the test to hold failed calls in flight without racing
 // on the counters used by the sequential stubs above.
 type unavailablePluginClientV3 struct {
-	appclientv3.Client
+	clientv3.Client
 	fail func(context.Context) error
 }
 

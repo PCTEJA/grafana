@@ -13,8 +13,8 @@ import (
 	"google.golang.org/grpc"
 
 	authlib "github.com/grafana/authlib/types"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 )
 
@@ -45,14 +45,14 @@ type backendClient struct {
 
 type backendClientV3 struct {
 	backendplugin.Plugin
-	client appclientv3.Client
+	client clientv3.Client
 }
 
-func (c *backendClientV3) ClientV3(context.Context) (appclientv3.Client, bool) {
+func (c *backendClientV3) ClientV3(context.Context) (clientv3.Client, bool) {
 	return c.client, c.client != nil
 }
 
-var _ appclientv3.Client = (*fakeClientV3)(nil)
+var _ clientv3.Client = (*fakeClientV3)(nil)
 
 type fakeClientV3 struct{}
 

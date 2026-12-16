@@ -12,14 +12,14 @@ import (
 	"google.golang.org/grpc"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // answeringRouteClient answers every route call with a status, a header and a
 // body, so a test can see what reaches the caller.
 type answeringRouteClient struct {
-	appclientv3.Client
+	clientv3.Client
 	method string
 }
 

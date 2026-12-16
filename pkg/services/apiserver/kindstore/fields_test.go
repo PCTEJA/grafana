@@ -14,8 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 func TestAddFieldLabelConversions(t *testing.T) {
@@ -151,7 +151,7 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 		})
 		for name, tc := range map[string]struct {
 			kind    app.ManifestVersionKind
-			convert appclientv3.ConversionClient
+			convert clientv3.ConversionClient
 			want    bool
 		}{
 			"conversion and selectable fields": {kindWith("spec.foo"), convert, true},
