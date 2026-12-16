@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/plugintest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 
@@ -30,11 +31,7 @@ func review(t *testing.T, config *Config, version string, op pluginproto.Admissi
 		Spec:       spec,
 	})
 	require.NoError(t, err)
-	rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginproto.AdmissionReviewRequest_builder{
-		Operation:   op.Enum(),
-		Kind:        pluginproto.GroupVersionKind_builder{Group: new(v1.APIGroup), Version: &version, Kind: new("Preferences")}.Build(),
-		ObjectBytes: raw,
-	}.Build())
+	rsp, err := plugintest.Admit(t.Context(), admission{config: config}, op, raw, nil)
 	require.NoError(t, err)
 	return rsp
 }

@@ -85,14 +85,8 @@ github.com/grafana/grafana-app-sdk v0.66.0 h1:sCoN/28tyjHKuRrEKd+WtNSifScSJJbBuh
 github.com/grafana/grafana-app-sdk v0.66.0/go.mod h1:uwgGa8t6p/Ir2oWb7umuzQhT2DkVE5JYLQRnorBPAZA=
 github.com/grafana/grafana-app-sdk/logging v0.66.0 h1:jwL+jC5gX+LM6vSUxM2XTLZprI7OPNjzWGDkikwrJiQ=
 github.com/grafana/grafana-app-sdk/logging v0.66.0/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216082925-d544300a952e h1:bxcIzVZuQtObRQgPzhYmSMiFr88Mcw24PLo/rhEj2V4=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216082925-d544300a952e/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216141401-3f9be960ef90 h1:drfm9L1wHjiTHMuqx2BEDe7JjaDiST9cMAOZXKb3z1g=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216141401-3f9be960ef90/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216141742-490f253e597e h1:U3qzuUB5CnqfEAREt8ZCfJ4+Gbr0A6uAXjvSddJFEMA=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216141742-490f253e597e/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216142214-ece918e5219c h1:AAxgvs5f7gdGPSH4ooEz/NF1z4FuceZjIJ7b/csxS9g=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216142214-ece918e5219c/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216151402-83cfd1ab7d83 h1:gohol6p5tdtkbw17mEdlgn+S6m0y2JFq3tLHVIoNYtQ=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216151402-83cfd1ab7d83/go.mod h1:F9WpAbiri8BOrHELaef4+fEJfGLJXbQnxB0f85BDElQ=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6 h1:Meoq0neEejGlmclgCInZM7EXl3Dw27zlGGwvEmJwvaY=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6/go.mod h1:BpUYFztGINSLZmkzcS9dSHdNwBZAb8w1KD5unG1oNeg=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=

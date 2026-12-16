@@ -10,12 +10,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/plugintest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 
@@ -67,43 +67,23 @@ func starsParent(t *testing.T, name string, items ...string) []byte {
 	return raw
 }
 
-// routeStream collects the responses of a route call.
-type routeStream struct {
-	grpc.ServerStream
-	ctx       context.Context
-	responses []*pluginproto.CallRouteResponse
-}
-
-func (s *routeStream) Send(r *pluginproto.CallRouteResponse) error {
-	s.responses = append(s.responses, r)
-	return nil
-}
-
-func (s *routeStream) Context() context.Context { return s.ctx }
-
 // call sends a request to the app's routes as the router does, with the parent
 // the router read.
 func call(t *testing.T, client starsClient, method, name, path string, parent []byte) (int, metav1.Status) {
 	t.Helper()
-	req := pluginproto.CallRouteRequest_builder{
-		Group: new("collections.grafana.app"), Version: new("v1alpha1"), Namespace: new("default"),
-		Method: new(method), Url: new("/apis/collections.grafana.app/v1alpha1/namespaces/default/stars/" + name + path),
-	}
+	var opts []plugintest.RouteOption
 	if parent != nil {
-		req.Resource = pluginproto.ResourceObject_builder{Raw: parent}.Build()
+		opts = append(opts, plugintest.WithParent(parent))
 	}
-	stream := &routeStream{ctx: t.Context()}
-	require.NoError(t, routes.NewRouteHandler((&starsRoutes{client: client}).handler()).CallRoute(req.Build(), stream))
-	require.NotEmpty(t, stream.responses)
-	var body []byte
-	for _, r := range stream.responses {
-		body = append(body, r.GetBody()...)
-	}
+	req, err := plugintest.NewRouteRequest(method, "/apis/collections.grafana.app/v1alpha1/namespaces/default/stars/"+name+path, nil, opts...)
+	require.NoError(t, err)
+	rsp, err := plugintest.CallRoute(t.Context(), routes.NewRouteHandler((&starsRoutes{client: client}).handler()), req)
+	require.NoError(t, err)
 	var status metav1.Status
-	if ct := stream.responses[0].GetHeaders()["Content-Type"]; ct != nil && len(ct.GetValues()) > 0 && strings.HasPrefix(ct.GetValues()[0], "application/json") {
-		require.NoError(t, json.Unmarshal(body, &status))
+	if strings.HasPrefix(rsp.Header.Get("Content-Type"), "application/json") {
+		require.NoError(t, json.Unmarshal(rsp.Body, &status))
 	}
-	return int(stream.responses[0].GetCode()), status
+	return rsp.Code, status
 }
 
 const addPath = "/update/dashboard.grafana.app/Dashboard/abc"
@@ -187,20 +167,18 @@ func TestStarsUpdate(t *testing.T) {
 }
 
 func TestAdmissionNormalizes(t *testing.T) {
-	stars := &v1alpha1.Stars{}
+	stars := &v1alpha1.Stars{
+		TypeMeta:   metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: "Stars"},
+		ObjectMeta: metav1.ObjectMeta{Name: "user-1", Namespace: "default"},
+	}
 	stars.Spec.Resource = []v1alpha1.StarsResource{
 		{Group: "dashboard.grafana.app", Kind: "Dashboard", Names: []string{"b", "a", "b"}},
 		{Group: "dashboard.grafana.app", Kind: "Folder"},
 	}
 	raw, err := json.Marshal(stars)
 	require.NoError(t, err)
-	req := pluginproto.AdmissionReviewRequest_builder{
-		Kind:        pluginproto.GroupVersionKind_builder{Group: new(v1alpha1.APIGroup), Version: new(v1alpha1.APIVersion), Kind: new("Stars")}.Build(),
-		Operation:   pluginproto.AdmissionReviewRequest_OPERATION_CREATE.Enum(),
-		ObjectBytes: raw,
-	}.Build()
 
-	res, err := admission{}.AdmissionReview(t.Context(), req)
+	res, err := plugintest.Admit(t.Context(), admission{}, pluginproto.AdmissionReviewRequest_OPERATION_CREATE, raw, nil)
 	require.NoError(t, err)
 	require.True(t, res.GetAllowed())
 	got := &v1alpha1.Stars{}

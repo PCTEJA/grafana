@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	dario.cat/mergo v1.0.2
 	github.com/grafana/grafana-app-sdk v0.66.0
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216142214-ece918e5219c
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216151402-83cfd1ab7d83
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4
