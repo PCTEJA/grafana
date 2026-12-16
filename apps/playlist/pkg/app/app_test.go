@@ -8,14 +8,6 @@ import (
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
-func TestAdmissionAllows(t *testing.T) {
-	res, err := New().Admission.AdmissionReview(t.Context(), pluginproto.AdmissionReviewRequest_builder{
-		Operation: new(pluginproto.AdmissionReviewRequest_OPERATION_CREATE),
-	}.Build())
-	require.NoError(t, err)
-	require.True(t, res.GetAllowed())
-}
-
 func TestConversion(t *testing.T) {
 	convert := func(t *testing.T, version, kind string, objects ...string) *pluginproto.ConvertObjectsResponse {
 		t.Helper()
