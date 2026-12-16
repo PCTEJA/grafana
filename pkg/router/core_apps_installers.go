@@ -27,8 +27,7 @@ import (
 	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
 	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
 	preferencesapp "github.com/grafana/grafana/apps/preferences/pkg/app"
-	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
-	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
+	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/v3apis/manifestdata"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
@@ -107,6 +106,7 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 type v3CoreApp struct {
 	manifest sdkapp.Manifest
 	// handlers returns the app's handlers, which call Grafana's API with api.
+	// An app without handlers is served from its manifest alone.
 	handlers func(api apiclient.APIClient) (plugin.Handlers, error)
 }
 
@@ -114,6 +114,9 @@ func v3CoreApps() []v3CoreApp {
 	return []v3CoreApp{
 		// collections serves stars.
 		{manifest: collectionsmanifest.LocalManifest(), handlers: collectionsapp.New},
+		// userstorage serves per-user key/value storage. The router decides access
+		// from the name, so the app has no code of its own.
+		{manifest: userstoragemanifest.LocalManifest()},
 	}
 }
 
@@ -144,21 +147,6 @@ func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstall
 		log.Warn("router: skipping the preferences app", "err", err)
 	} else {
 		installers = append(installers, preferences)
-	}
-
-	userstorageManifest := userstoragemanifest.LocalManifest()
-	userstorage, err := appsdk.NewDefaultAppInstaller(
-		simple.NewAppProvider(userstorageManifest, nil, userstorageapp.New),
-		app.Config{
-			KubeConfig:   rest.Config{}, // replaced when the installer initializes the app
-			ManifestData: *userstorageManifest.ManifestData,
-		},
-		userstoragemanifest.NewGoTypeAssociator(),
-	)
-	if err != nil {
-		log.Warn("router: skipping the userstorage app", "err", err)
-	} else {
-		installers = append(installers, userstorage)
 	}
 
 	return installers
@@ -267,6 +255,9 @@ func newCoreAppFromHandlers(a v3CoreApp, pluginAuth *pluginauth.Config) (CoreApp
 		return CoreApp{}, err
 	}
 	pluginID := coreAppPluginID(manifest.Group)
+	if a.handlers == nil {
+		return serveCoreApp(pluginID, manifest, grpcplugin.ServerOptions{})
+	}
 	kubeConfig, err := coreAppKubeConfig(pluginID, manifest, pluginAuth)
 	if err != nil {
 		return CoreApp{}, err
