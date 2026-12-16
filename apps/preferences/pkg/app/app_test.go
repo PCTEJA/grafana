@@ -5,34 +5,53 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/resource"
-	"github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
-	v1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+
+	"github.com/grafana/grafana/apps/preferences/pkg/v3apis/manifestdata"
+	v1 "github.com/grafana/grafana/apps/preferences/pkg/v3apis/preferences/v1"
 )
 
-func TestValidate(t *testing.T) {
+func review(t *testing.T, config *Config, version string, op pluginv3.AdmissionReviewRequest_Operation, spec v1.PreferencesSpec) *pluginv3.AdmissionReviewResponse {
+	t.Helper()
+	raw, err := json.Marshal(&v1.Preferences{
+		TypeMeta:   metav1.TypeMeta{APIVersion: v1.APIGroup + "/" + version, Kind: "Preferences"},
+		ObjectMeta: metav1.ObjectMeta{Name: "user-1", Namespace: "default"},
+		Spec:       spec,
+	})
+	require.NoError(t, err)
+	rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginv3.AdmissionReviewRequest_builder{
+		Operation:   op.Enum(),
+		Kind:        pluginv3.GroupVersionKind_builder{Group: new(v1.APIGroup), Version: &version, Kind: new("Preferences")}.Build(),
+		ObjectBytes: raw,
+	}.Build())
+	require.NoError(t, err)
+	return rsp
+}
+
+func TestAdmission(t *testing.T) {
 	config := &Config{IsValidTheme: func(id string) bool { return slices.Contains([]string{"dark", "light", "system"}, id) }}
-	validate := func(spec v1.PreferencesSpec) error {
-		return config.validate(t.Context(), &app.AdmissionRequest{Object: &v1.Preferences{
-			ObjectMeta: metav1.ObjectMeta{Name: "user-1", Namespace: "default"},
-			Spec:       spec,
-		}})
+	validate := func(spec v1.PreferencesSpec) *pluginv3.AdmissionReviewResponse {
+		return review(t, config, v1.APIVersion, pluginv3.AdmissionReviewRequest_OPERATION_CREATE, spec)
 	}
-	fields := func(t *testing.T, err error) (names []string, types []metav1.CauseType) {
+	fields := func(t *testing.T, rsp *pluginv3.AdmissionReviewResponse) (names []string, types []metav1.CauseType) {
 		t.Helper()
-		status, ok := err.(apierrors.APIStatus) //nolint:errorlint // the status error is the error itself
-		require.True(t, ok, "%T", err)
-		for _, cause := range status.Status().Details.Causes {
-			names = append(names, cause.Field)
-			types = append(types, cause.Type)
+		require.False(t, rsp.GetAllowed())
+		require.Equal(t, int32(http.StatusUnprocessableEntity), rsp.GetError().GetCode())
+		require.Equal(t, string(metav1.StatusReasonInvalid), rsp.GetError().GetReason())
+		for _, cause := range rsp.GetError().GetDetails().GetCauses() {
+			names = append(names, cause.GetField())
+			types = append(types, metav1.CauseType(cause.GetReason()))
 		}
 		return names, types
 	}
@@ -47,7 +66,9 @@ func TestValidate(t *testing.T) {
 		{Timezone: new("America/New_York")},
 		{Theme: new("system"), Timezone: new("Europe/London")},
 	} {
-		require.NoError(t, validate(spec))
+		rsp := validate(spec)
+		require.True(t, rsp.GetAllowed(), "%+v: %v", spec, rsp.GetError().GetMessage())
+		require.Empty(t, rsp.GetObjectBytes(), "validation does not mutate")
 	}
 
 	t.Run("invalid theme", func(t *testing.T) {
@@ -74,13 +95,29 @@ func TestValidate(t *testing.T) {
 		require.Equal(t, []string{"spec.homeURL", "spec.timezone", "spec.theme"}, names)
 	})
 
+	t.Run("v1alpha1 is validated the same way", func(t *testing.T) {
+		names, _ := fields(t, review(t, config, "v1alpha1", pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, v1.PreferencesSpec{Theme: new("bogus")}))
+		require.Equal(t, []string{"spec.theme"}, names)
+	})
+
+	t.Run("a delete is not validated", func(t *testing.T) {
+		rsp := review(t, config, v1.APIVersion, pluginv3.AdmissionReviewRequest_OPERATION_DELETE, v1.PreferencesSpec{Theme: new("bogus")})
+		require.True(t, rsp.GetAllowed())
+	})
+
 	t.Run("without a theme check any theme is accepted", func(t *testing.T) {
-		require.NoError(t, (&Config{}).validate(t.Context(), &app.AdmissionRequest{Object: &v1.Preferences{Spec: v1.PreferencesSpec{Theme: new("bogus")}}}))
+		rsp := review(t, &Config{}, v1.APIVersion, pluginv3.AdmissionReviewRequest_OPERATION_CREATE, v1.PreferencesSpec{Theme: new("bogus")})
+		require.True(t, rsp.GetAllowed())
 	})
 
 	t.Run("another kind of object is a bad request", func(t *testing.T) {
-		err := config.validate(t.Context(), &app.AdmissionRequest{Object: &resource.UntypedObject{}})
-		require.True(t, apierrors.IsBadRequest(err))
+		rsp, err := admission{config: config}.AdmissionReview(t.Context(), pluginv3.AdmissionReviewRequest_builder{
+			Operation: pluginv3.AdmissionReviewRequest_OPERATION_CREATE.Enum(),
+			Kind:      pluginv3.GroupVersionKind_builder{Group: new("other.grafana.app"), Kind: new("Other")}.Build(),
+		}.Build())
+		require.NoError(t, err)
+		require.False(t, rsp.GetAllowed())
+		require.Equal(t, int32(http.StatusBadRequest), rsp.GetError().GetCode())
 	})
 }
 
@@ -95,12 +132,11 @@ func (f *fakeLister) ListAll(_ context.Context, namespace string, _ resource.Lis
 	return &v1.PreferencesList{Items: f.items}, f.err
 }
 
-func callMerged(t *testing.T, route *mergedRoute) (int, []byte) {
+func callMerged(t *testing.T, route *mergedRoute, version string) (int, []byte) {
 	t.Helper()
-	req := &app.CustomRouteRequest{Method: http.MethodGet}
-	req.ResourceIdentifier.Namespace = "default"
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/apis/preferences.grafana.app/"+version+"/namespaces/default/preferences/merged", nil)
 	w := httptest.NewRecorder()
-	require.NoError(t, route.get(t.Context(), w, req))
+	route.handler().ServeHTTP(w, req)
 	return w.Code, w.Body.Bytes()
 }
 
@@ -108,23 +144,25 @@ func TestMergedRoute(t *testing.T) {
 	config := &Config{Defaults: v1.PreferencesSpec{Theme: new("settings.ini"), Language: new("settings.ini")}}
 
 	t.Run("merges what the caller owns over the defaults", func(t *testing.T) {
-		lister := &fakeLister{items: []v1.Preferences{
-			{ObjectMeta: metav1.ObjectMeta{Name: "user-1"}, Spec: v1.PreferencesSpec{Theme: new("dark")}},
-			{ObjectMeta: metav1.ObjectMeta{Name: "namespace"}, Spec: v1.PreferencesSpec{Theme: new("light"), Language: new("fr")}},
-		}}
-		code, body := callMerged(t, &mergedRoute{config: config, lister: lister})
-		require.Equal(t, http.StatusOK, code)
-		require.Equal(t, "default", lister.ns)
+		for _, version := range []string{"v1", "v1alpha1"} {
+			lister := &fakeLister{items: []v1.Preferences{
+				{ObjectMeta: metav1.ObjectMeta{Name: "user-1"}, Spec: v1.PreferencesSpec{Theme: new("dark")}},
+				{ObjectMeta: metav1.ObjectMeta{Name: "namespace"}, Spec: v1.PreferencesSpec{Theme: new("light"), Language: new("fr")}},
+			}}
+			code, body := callMerged(t, &mergedRoute{config: config, lister: lister}, version)
+			require.Equal(t, http.StatusOK, code, version)
+			require.Equal(t, "default", lister.ns)
 
-		var got v1.Preferences
-		require.NoError(t, json.Unmarshal(body, &got))
-		require.Equal(t, "dark", *got.Spec.Theme)
-		require.Equal(t, "fr", *got.Spec.Language)
-		require.Equal(t, "user-1,namespace", got.Annotations[v1.APIGroup+"/source"])
+			var got v1.Preferences
+			require.NoError(t, json.Unmarshal(body, &got))
+			require.Equal(t, "dark", *got.Spec.Theme)
+			require.Equal(t, "fr", *got.Spec.Language)
+			require.Equal(t, "user-1,namespace", got.Annotations[v1.APIGroup+"/source"])
+		}
 	})
 
 	t.Run("nothing owned is the defaults", func(t *testing.T) {
-		code, body := callMerged(t, &mergedRoute{config: config, lister: &fakeLister{}})
+		code, body := callMerged(t, &mergedRoute{config: config, lister: &fakeLister{}}, "v1")
 		require.Equal(t, http.StatusOK, code)
 		var got v1.Preferences
 		require.NoError(t, json.Unmarshal(body, &got))
@@ -132,19 +170,43 @@ func TestMergedRoute(t *testing.T) {
 	})
 
 	t.Run("a list error keeps its status", func(t *testing.T) {
-		lister := &fakeLister{err: apierrors.NewForbidden(v1.PreferencesResourceInfo.GroupResource(), "", nil)}
-		code, _ := callMerged(t, &mergedRoute{config: config, lister: lister})
+		lister := &fakeLister{err: apierrors.NewForbidden(schema.GroupResource{Group: v1.APIGroup, Resource: "preferences"}, "", nil)}
+		code, _ := callMerged(t, &mergedRoute{config: config, lister: lister}, "v1")
 		require.Equal(t, http.StatusForbidden, code)
 	})
 
 	t.Run("without an API connection the route is unavailable", func(t *testing.T) {
-		code, _ := callMerged(t, &mergedRoute{config: config})
+		code, _ := callMerged(t, &mergedRoute{config: config}, "v1")
 		require.Equal(t, http.StatusServiceUnavailable, code)
 	})
 }
 
-// The app and the manifest must agree on what the app serves.
-func TestNewMatchesManifest(t *testing.T) {
-	_, err := New(app.Config{ManifestData: *manifestdata.LocalManifest().ManifestData})
+var pathParam = regexp.MustCompile(`\{[^}]+\}`)
+
+// The app must serve every route the manifest declares.
+func TestRoutesMatchManifest(t *testing.T) {
+	handler := (&mergedRoute{config: &Config{}}).handler()
+	for _, version := range manifestdata.LocalManifest().ManifestData.Versions {
+		declared, problems := routes.Parse(version, routes.Options{})
+		require.Empty(t, problems)
+		require.NotEmpty(t, declared)
+		for _, route := range declared {
+			path := "/apis/" + v1.APIGroup + "/" + version.Name + "/" + pathParam.ReplaceAllString(route.Pattern, "x")
+			operations := routes.Operations(&route.Operations)
+			require.NotEmpty(t, operations, route.Declared)
+			for method := range operations {
+				req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				require.Equal(t, http.StatusServiceUnavailable, w.Code, "%s %s", method, route.Declared)
+			}
+		}
+	}
+}
+
+func TestNew(t *testing.T) {
+	handlers, err := New(nil, nil)
 	require.NoError(t, err)
+	require.NotNil(t, handlers.Admission)
+	require.NotNil(t, handlers.RouteHandler)
 }

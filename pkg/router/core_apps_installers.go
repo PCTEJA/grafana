@@ -26,8 +26,8 @@ import (
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/v3apis/manifestdata"
 	playlistmanifest "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
 	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
-	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
 	preferencesapp "github.com/grafana/grafana/apps/preferences/pkg/app"
+	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/v3apis/manifestdata"
 	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/v3apis/manifestdata"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -43,17 +43,11 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// CoreAppProviders returns the core apps the router serves in-process. A nil
-// cfg leaves the preferences app with zero-value defaults.
-func CoreAppProviders(cfg *setting.Cfg) []app.Provider {
+// CoreAppProviders returns the grafana-app-sdk core apps the router serves
+// in-process. The v3 core apps are in v3CoreApps.
+func CoreAppProviders(_ *setting.Cfg) []app.Provider {
 	return []app.Provider{
 		simple.NewAppProvider(playlistmanifest.LocalManifest(), &playlistapp.PlaylistConfig{}, playlistapp.New),
-		// Without Defaults, preferences has no configured defaults to merge.
-		simple.NewAppProvider(preferencesmanifest.LocalManifest(), &preferencesapp.Config{
-			Defaults:          prefsapi.DefaultSpec(cfg),
-			HomeDashboardName: home.DASHBOARD_NAME,
-			IsValidTheme:      pref.IsValidThemeID,
-		}, preferencesapp.New),
 	}
 }
 
@@ -66,19 +60,16 @@ func registerCoreAPIs() bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagRouterRegisterCoreAPIs, false, openfeature.TransactionContext(ctx))
 }
 
-// coreAppsFromInstallers builds a core app for each installer, for the apps in
-// directInstallers, and for the v3CoreApps. They call Grafana's API like an
-// external app plugin does: through the local token exchange, as the caller. An
-// app that cannot be served is skipped with a warning, so one bad app does not
-// leave the others unserved.
+// coreAppsFromInstallers builds a core app for each installer and for the
+// v3CoreApps. They call Grafana's API like an external app plugin does: through
+// the local token exchange, as the caller. An app that cannot be served is
+// skipped with a warning, so one bad app does not leave the others unserved.
 func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstaller, cfg *setting.Cfg, pluginAuth *pluginauth.Config) ([]CoreApp, error) {
 	if !pluginAuth.LocalTokens() || pluginAuth.LocalAPIURL() == "" {
 		return nil, fmt.Errorf("%s needs Grafana to sign plugin tokens itself, and a local API URL to reach", featuremgmt.FlagRouterRegisterCoreAPIs)
 	}
 
 	log := logging.FromContext(ctx)
-
-	installers = append(directInstallers(ctx, cfg), installers...)
 
 	apps := make([]CoreApp, 0, len(installers))
 	for _, installer := range installers {
@@ -92,7 +83,7 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 		}
 		apps = append(apps, coreApp)
 	}
-	for _, v3App := range v3CoreApps() {
+	for _, v3App := range v3CoreApps(cfg) {
 		coreApp, err := newCoreAppFromHandlers(v3App, cfg, pluginAuth)
 		if err != nil {
 			log.Warn("router: skipping core app", "group", v3App.manifest.ManifestData.Group, "err", err)
@@ -112,46 +103,39 @@ type v3CoreApp struct {
 	handlers func(api apiclient.APIClient) (plugin.Handlers, error)
 }
 
-func v3CoreApps() []v3CoreApp {
+func v3CoreApps(cfg *setting.Cfg) []v3CoreApp {
 	return []v3CoreApp{
 		// collections serves stars.
 		{manifest: collectionsmanifest.LocalManifest(), handlers: collectionsapp.New},
+		// preferences validates preferences and merges the caller's over the
+		// configured defaults.
+		{manifest: preferencesmanifest.LocalManifest(), handlers: func(api apiclient.APIClient) (plugin.Handlers, error) {
+			config, err := preferencesConfig(cfg)
+			if err != nil {
+				return plugin.Handlers{}, err
+			}
+			return preferencesapp.New(api, config)
+		}},
 		// userstorage serves per-user key/value storage. The router decides access
 		// from the name, so the app has no code of its own.
 		{manifest: userstoragemanifest.LocalManifest()},
 	}
 }
 
-// directInstallers are the installers of the apps the embedded API server has
-// no installer for: it serves their groups from its own builders, so the router
-// adds them here. An app that cannot be installed is skipped with a warning.
-func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstaller {
-	log := logging.FromContext(ctx)
-	installers := []appsdk.AppInstaller{}
-
-	// Without its config the app has no defaults to merge, and accepts any theme.
-	preferencesConfig := &preferencesapp.Config{
-		Defaults:          prefsapi.DefaultSpec(cfg),
-		HomeDashboardName: home.DASHBOARD_NAME,
-		IsValidTheme:      pref.IsValidThemeID,
-	}
-	preferencesManifest := preferencesmanifest.LocalManifest()
-	preferences, err := appsdk.NewDefaultAppInstaller(
-		simple.NewAppProvider(preferencesManifest, preferencesConfig, preferencesapp.New),
-		app.Config{
-			KubeConfig:     rest.Config{}, // replaced when the installer initializes the app
-			ManifestData:   *preferencesManifest.ManifestData,
-			SpecificConfig: preferencesConfig,
-		},
-		preferencesmanifest.NewGoTypeAssociator(),
-	)
+// preferencesConfig is the preferences app's configuration: the defaults from
+// cfg, and the themes Grafana has. The embedded API server's preferences
+// builder has the same defaults, in the grafana-app-sdk types; the JSON of the
+// two is the same.
+func preferencesConfig(cfg *setting.Cfg) (*preferencesapp.Config, error) {
+	raw, err := json.Marshal(prefsapi.DefaultSpec(cfg))
 	if err != nil {
-		log.Warn("router: skipping the preferences app", "err", err)
-	} else {
-		installers = append(installers, preferences)
+		return nil, err
 	}
-
-	return installers
+	config := &preferencesapp.Config{HomeDashboardName: home.DASHBOARD_NAME, IsValidTheme: pref.IsValidThemeID}
+	if err := json.Unmarshal(raw, &config.Defaults); err != nil {
+		return nil, fmt.Errorf("reading the default preferences: %w", err)
+	}
+	return config, nil
 }
 
 // coreAppPluginID names the identity a core app is called with, from its API
