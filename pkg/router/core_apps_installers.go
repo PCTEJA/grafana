@@ -18,7 +18,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/apiclient"
-	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/grafanaclient"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
@@ -77,7 +76,13 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 		if installer == nil || installer.ManifestData() == nil {
 			continue
 		}
-		coreApp, err := newCoreAppFromInstaller(installer, pluginAuth)
+		var coreApp CoreApp
+		var err error
+		if v3Installer, ok := installer.(appadapter.V3Installer); ok {
+			coreApp, err = newCoreAppFromHandlers(v3Installer.V3App(), cfg, pluginAuth)
+		} else {
+			coreApp, err = newCoreAppFromInstaller(installer, pluginAuth)
+		}
 		if err != nil {
 			log.Warn("router: skipping core app installer", "group", installer.ManifestData().Group, "err", err)
 			continue
@@ -87,7 +92,7 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 	for _, v3App := range v3CoreApps(cfg) {
 		coreApp, err := newCoreAppFromHandlers(v3App, cfg, pluginAuth)
 		if err != nil {
-			log.Warn("router: skipping core app", "group", v3App.manifest.ManifestData.Group, "err", err)
+			log.Warn("router: skipping core app", "group", v3App.Manifest.ManifestData.Group, "err", err)
 			continue
 		}
 		apps = append(apps, coreApp)
@@ -95,22 +100,16 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 	return apps, nil
 }
 
-// v3CoreApp is a core app written with grafana-plugin-sdk-go/v3 handlers, as
-// an app plugin is. The embedded API server has no installer for its group.
-type v3CoreApp struct {
-	manifest sdkapp.Manifest
-	// handlers returns the app's handlers, which call Grafana's API with api.
-	// An app without handlers is served from its manifest alone.
-	handlers func(api apiclient.APIClient) (plugin.Handlers, error)
-}
-
-func v3CoreApps(cfg *setting.Cfg) []v3CoreApp {
-	return []v3CoreApp{
+// v3CoreApps are the core apps written with grafana-plugin-sdk-go/v3 handlers
+// that have no installer: the embedded API server serves their groups itself.
+// Installers of v3 apps implement appadapter.V3Installer instead.
+func v3CoreApps(cfg *setting.Cfg) []appadapter.V3App {
+	return []appadapter.V3App{
 		// collections serves stars.
-		{manifest: collectionsmanifest.LocalManifest(), handlers: collectionsapp.New},
+		{Manifest: collectionsmanifest.LocalManifest(), Handlers: collectionsapp.New},
 		// preferences validates preferences and merges the caller's over the
 		// configured defaults.
-		{manifest: preferencesmanifest.LocalManifest(), handlers: func(api apiclient.APIClient) (plugin.Handlers, error) {
+		{Manifest: preferencesmanifest.LocalManifest(), Handlers: func(api apiclient.APIClient) (plugin.Handlers, error) {
 			config, err := preferencesConfig(cfg)
 			if err != nil {
 				return plugin.Handlers{}, err
@@ -119,7 +118,7 @@ func v3CoreApps(cfg *setting.Cfg) []v3CoreApp {
 		}},
 		// userstorage serves per-user key/value storage. The router decides access
 		// from the name, so the app has no code of its own.
-		{manifest: userstoragemanifest.LocalManifest()},
+		{Manifest: userstoragemanifest.LocalManifest()},
 	}
 }
 
@@ -211,9 +210,10 @@ func tokenExchangeAudiences(manifest *app.ManifestData) []string {
 	return audiences
 }
 
-// newCoreAppFromInstaller initializes the installer's app with credentials to
-// call Grafana's API as the caller, and serves it from an in-process client.
-// An app the embedded API server initialized first keeps that configuration.
+// newCoreAppFromInstaller initializes the installer's app-sdk app with
+// credentials to call Grafana's API as the caller, and serves it from an
+// in-process client. An app the embedded API server initialized first keeps
+// that configuration.
 func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginauth.Config) (CoreApp, error) {
 	manifest, err := routerManifest(installer.ManifestData())
 	if err != nil {
@@ -236,13 +236,13 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 
 // newCoreAppFromHandlers gives a v3 app a client for Grafana's API that acts
 // as the caller, and serves its handlers from an in-process client.
-func newCoreAppFromHandlers(a v3CoreApp, cfg *setting.Cfg, pluginAuth *pluginauth.Config) (CoreApp, error) {
-	manifest, err := routerManifest(a.manifest.ManifestData)
+func newCoreAppFromHandlers(a appadapter.V3App, cfg *setting.Cfg, pluginAuth *pluginauth.Config) (CoreApp, error) {
+	manifest, err := routerManifest(a.Manifest.ManifestData)
 	if err != nil {
 		return CoreApp{}, err
 	}
 	pluginID := coreAppPluginID(manifest.Group)
-	if a.handlers == nil {
+	if a.Handlers == nil {
 		return serveCoreApp(pluginID, manifest, plugin.Handlers{})
 	}
 	// The client a plugin process uses. Its tokens are signed in this process,
@@ -260,7 +260,7 @@ func newCoreAppFromHandlers(a v3CoreApp, cfg *setting.Cfg, pluginAuth *pluginaut
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	handlers, err := a.handlers(api)
+	handlers, err := a.Handlers(api)
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
