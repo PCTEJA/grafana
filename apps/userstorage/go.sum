@@ -83,8 +83,8 @@ github.com/grafana/grafana-app-sdk v0.66.0 h1:sCoN/28tyjHKuRrEKd+WtNSifScSJJbBuh
 github.com/grafana/grafana-app-sdk v0.66.0/go.mod h1:uwgGa8t6p/Ir2oWb7umuzQhT2DkVE5JYLQRnorBPAZA=
 github.com/grafana/grafana-app-sdk/logging v0.66.0 h1:jwL+jC5gX+LM6vSUxM2XTLZprI7OPNjzWGDkikwrJiQ=
 github.com/grafana/grafana-app-sdk/logging v0.66.0/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216070850-d775e6136cfd h1:fWrpfjKnBFVtAyl15KVwIh+u6j2G5WYwImqtG63+xC4=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216070850-d775e6136cfd/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216082925-d544300a952e h1:bxcIzVZuQtObRQgPzhYmSMiFr88Mcw24PLo/rhEj2V4=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216082925-d544300a952e/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6 h1:Meoq0neEejGlmclgCInZM7EXl3Dw27zlGGwvEmJwvaY=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6/go.mod h1:BpUYFztGINSLZmkzcS9dSHdNwBZAb8w1KD5unG1oNeg=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 h1:vzlTzzi4tHLa/JQdIE5LeXw6SEX5EVVhq/VPqKHnKOk=

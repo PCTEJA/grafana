@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/grafana/grafana-app-sdk v0.66.0
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216070850-d775e6136cfd
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216082925-d544300a952e
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4

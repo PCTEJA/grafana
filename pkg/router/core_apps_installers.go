@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/apiclient"
 	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/grafanaclient"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
@@ -37,6 +38,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/manifestroles"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth/tokenexchange"
 	pref "github.com/grafana/grafana/pkg/services/preference"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -91,7 +93,7 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 		apps = append(apps, coreApp)
 	}
 	for _, v3App := range v3CoreApps() {
-		coreApp, err := newCoreAppFromHandlers(v3App, pluginAuth)
+		coreApp, err := newCoreAppFromHandlers(v3App, cfg, pluginAuth)
 		if err != nil {
 			log.Warn("router: skipping core app", "group", v3App.manifest.ManifestData.Group, "err", err)
 			continue
@@ -249,7 +251,7 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 
 // newCoreAppFromHandlers gives a v3 app a client for Grafana's API that acts
 // as the caller, and serves its handlers from an in-process client.
-func newCoreAppFromHandlers(a v3CoreApp, pluginAuth *pluginauth.Config) (CoreApp, error) {
+func newCoreAppFromHandlers(a v3CoreApp, cfg *setting.Cfg, pluginAuth *pluginauth.Config) (CoreApp, error) {
 	manifest, err := routerManifest(a.manifest.ManifestData)
 	if err != nil {
 		return CoreApp{}, err
@@ -258,17 +260,18 @@ func newCoreAppFromHandlers(a v3CoreApp, pluginAuth *pluginauth.Config) (CoreApp
 	if a.handlers == nil {
 		return serveCoreApp(pluginID, manifest, grpcplugin.ServerOptions{})
 	}
-	kubeConfig, err := coreAppKubeConfig(pluginID, manifest, pluginAuth)
-	if err != nil {
-		return CoreApp{}, err
-	}
-	// The plugin SDK reads an app plugin's API credentials from its environment,
-	// so an app in Grafana's process gets the token exchange transport here.
-	httpClient, err := rest.HTTPClientFor(kubeConfig)
+	// The client a plugin process uses. Its tokens are signed in this process,
+	// under the policy the local token exchange applies to a plugin process.
+	policyManifest := withOwnAccessKinds(manifest)
+	exchanger, err := v3.NewLocalPolicyExchanger(tokenexchange.PolicyFor(pluginID, cfg.ExtJWTAuth.Audiences, policyManifest))
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	api, err := apiclient.NewHTTPAPIClient(kubeConfig.Host, httpClient)
+	api, err := grafanaclient.New(
+		grafanaclient.WithBaseURL(pluginAuth.LocalAPIURL()),
+		grafanaclient.WithAudiences(tokenExchangeAudiences(policyManifest)...),
+		grafanaclient.WithTokenExchanger(exchanger),
+	)
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
