@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	logsdrilldownmanifest "github.com/grafana/grafana/apps/logsdrilldown/pkg/apis"
+	logsdrilldownv3manifest "github.com/grafana/grafana/apps/logsdrilldown/pkg/v3apis/manifestdata"
 	playlistmanifest "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
 	playlistv3manifest "github.com/grafana/grafana/apps/playlist/pkg/v3apis/manifestdata"
 )
@@ -16,6 +18,7 @@ func TestV3ManifestsMatchInstallers(t *testing.T) {
 		name          string
 		installer, v3 any
 	}{
+		{"logsdrilldown", logsdrilldownmanifest.LocalManifest().ManifestData, logsdrilldownv3manifest.LocalManifest().ManifestData},
 		{"playlist", playlistmanifest.LocalManifest().ManifestData, playlistv3manifest.LocalManifest().ManifestData},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

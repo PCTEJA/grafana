@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/grafana/grafana-app-sdk v0.66.0
 	github.com/grafana/grafana-app-sdk/logging v0.66.0
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216151402-83cfd1ab7d83
 	k8s.io/apimachinery v0.37.4
 )
 
@@ -19,7 +20,7 @@ require (
 	github.com/evanphx/json-patch v5.9.11+incompatible // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.6 // indirect
-	github.com/getkin/kin-openapi v0.153.0 // indirect
+	github.com/getkin/kin-openapi v0.154.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
