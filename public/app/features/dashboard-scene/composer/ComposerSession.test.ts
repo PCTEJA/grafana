@@ -952,7 +952,6 @@ describe('sessions with an optional tool', () => {
   it.each([
     ['a manual edit entry point', (scene: DashboardScene) => scene.openFullEditor()],
     ['Discard', (scene: DashboardScene) => scene.exitEditMode({ skipConfirm: true })],
-    ['opening panel view', (scene: DashboardScene) => scene.setState({ viewPanel: 'panel-1' })],
   ])('clears the tool and stays open when %s leaves Composer', (_name, leave) => {
     const scene = setup();
     const session = enterWithoutTool(scene);
@@ -967,6 +966,37 @@ describe('sessions with an optional tool', () => {
     expect(tools).toEqual(['select', null]);
     expect(session.signal.aborted).toBe(false);
     expect(scene.getComposerSession()).toBe(session);
+  });
+
+  it('selects and clears a tool over an expanded panel, which stays expanded with its pane open', () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene, 'view');
+    scene.setState({ viewPanel: 'panel-1' });
+    const pane = new ViewPanelSidePane({ panelRef: findVizPanelByKey(scene, 'panel-1')!.getRef() });
+    scene.state.sidebar.openPane(pane);
+
+    session.setTool('select');
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(session.tool).toBe('select');
+    expect(scene.state.viewPanel).toBe('panel-1');
+    expect(scene.state.sidebar.state.openPane).toBe(pane);
+
+    session.setTool(null);
+    expect(getDashboardMode(scene.state)).toBe('view');
+    expect(scene.state.viewPanel).toBe('panel-1');
+    expect(scene.state.sidebar.state.openPane).toBe(pane);
+    expect(session.signal.aborted).toBe(false);
+  });
+
+  it('keeps the tool when a panel is expanded from the dashboard', () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    session.setTool('select');
+
+    scene.setState({ viewPanel: 'panel-1' });
+
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(session.tool).toBe('select');
   });
 
   it('keeps no tool when the dashboard cannot enter Composer now', () => {

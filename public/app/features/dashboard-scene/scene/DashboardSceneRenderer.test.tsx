@@ -195,7 +195,7 @@ describe('DashboardSceneRenderer Composer', () => {
     expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
   });
 
-  it('hides the Composer overlay in panel view, where its tools cannot work, and shows it again back on the dashboard', async () => {
+  it('keeps the Composer overlay over an expanded panel, where its tools work too', async () => {
     const dashboard = setup([
       new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) }),
     ]);
@@ -206,11 +206,8 @@ describe('DashboardSceneRenderer Composer', () => {
     expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
 
     act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
-    await waitFor(() => expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument());
-    expect(dashboard.state.viewPanel).toBe('panel-1');
+    await waitFor(() => expect(dashboard.state.viewPanel).toBe('panel-1'));
+    expect(screen.getByTestId('dashboard-composer-overlay')).toBeInTheDocument();
     expect(dashboard.getComposerSession()).toBe(session);
-
-    act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
-    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
   });
 });
