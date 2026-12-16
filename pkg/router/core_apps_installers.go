@@ -16,7 +16,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/apiclient"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/grafanaclient"
@@ -24,8 +23,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/v3apis/manifestdata"
-	playlistmanifest "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
-	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
 	preferencesapp "github.com/grafana/grafana/apps/preferences/pkg/app"
 	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/v3apis/manifestdata"
 	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/v3apis/manifestdata"
@@ -35,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/registry/apis/dashboard/home"
 	prefsapi "github.com/grafana/grafana/pkg/registry/apis/preferences"
+	"github.com/grafana/grafana/pkg/registry/apps/playlist"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/manifestroles"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
@@ -47,7 +45,7 @@ import (
 // in-process. The v3 core apps are in v3CoreApps.
 func CoreAppProviders(_ *setting.Cfg) []app.Provider {
 	return []app.Provider{
-		simple.NewAppProvider(playlistmanifest.LocalManifest(), &playlistapp.PlaylistConfig{}, playlistapp.New),
+		playlist.NewProvider(),
 	}
 }
 

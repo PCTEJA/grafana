@@ -1,93 +1,72 @@
+// Package app is the playlist app. Playlists need no code of their own: the
+// app admits every playlist and converts between v0alpha1 and v1, which have
+// the same schema. It is written with grafana-plugin-sdk-go/v3 handlers, so it
+// can run as a plugin process or, as Grafana runs it, in Grafana's own process.
 package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
 
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/klog/v2"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/operator"
-	"github.com/grafana/grafana-app-sdk/resource"
-	"github.com/grafana/grafana-app-sdk/simple"
-	playlistv0alpha1 "github.com/grafana/grafana/apps/playlist/pkg/apis/playlist/v0alpha1"
-	playlistv1 "github.com/grafana/grafana/apps/playlist/pkg/apis/playlist/v1"
+	v1 "github.com/grafana/grafana/apps/playlist/pkg/v3apis/playlist/v1"
 )
 
-type PlaylistConfig struct{}
-
-func New(cfg app.Config) (app.App, error) {
-	// shared for all versions
-	playlistMutator := &simple.Mutator{
-		MutateFunc: func(ctx context.Context, req *app.AdmissionRequest) (*app.MutatingResponse, error) {
-			return &app.MutatingResponse{
-				UpdatedObject: req.Object,
-			}, nil
-		},
-	}
-
-	playlistValidator := &simple.Validator{
-		ValidateFunc: func(ctx context.Context, req *app.AdmissionRequest) error {
-			return nil
-		},
-	}
-
-	simpleConfig := simple.AppConfig{
-		Name:       "playlist",
-		KubeConfig: cfg.KubeConfig,
-		InformerConfig: simple.AppInformerConfig{
-			InformerOptions: operator.InformerOptions{
-				ErrorHandler: func(ctx context.Context, err error) {
-					klog.ErrorS(err, "Informer processing error")
-				},
-			},
-		},
-		ManagedKinds: []simple.AppManagedKind{
-			{
-				Kind:      playlistv0alpha1.PlaylistKind(),
-				Mutator:   playlistMutator,
-				Validator: playlistValidator,
-			},
-			{
-				Kind:      playlistv1.PlaylistKind(),
-				Mutator:   playlistMutator,
-				Validator: playlistValidator,
-			},
-		},
-		// Conversion for kinds is defined for all versions of a kind at once.
-		// This interface may change in the future, see https://github.com/grafana/grafana-app-sdk/issues/617
-		Converters: map[schema.GroupKind]simple.Converter{
-			{
-				Group: cfg.ManifestData.Group,
-				Kind:  playlistv0alpha1.PlaylistKind().Kind(),
-			}: NewExampleConverter(),
-		},
-	}
-
-	a, err := simple.NewApp(simpleConfig)
-	if err != nil {
-		return nil, err
-	}
-
-	err = a.ValidateManifest(cfg.ManifestData)
-	if err != nil {
-		return nil, err
-	}
-
-	return a, nil
+// New returns the playlist app's handlers.
+func New() plugin.Handlers {
+	return plugin.Handlers{Admission: admission{}, Conversion: conversion{}}
 }
 
-func GetKinds() map[schema.GroupVersion][]resource.Kind {
-	gvV0alpha1 := schema.GroupVersion{
-		Group:   playlistv0alpha1.PlaylistKind().Group(),
-		Version: playlistv0alpha1.PlaylistKind().Version(),
+// admission admits every playlist. The manifest declares admission, so the
+// app answers it.
+type admission struct{}
+
+func (admission) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
+	return pluginproto.AdmissionReviewResponse_builder{Allowed: new(true)}.Build(), nil
+}
+
+// conversion converts playlists between versions. They have the same schema,
+// so only the apiVersion changes. It must be set: callers such as the router
+// check the converted object's apiVersion, as Kubernetes does for conversion
+// webhooks.
+type conversion struct{}
+
+func (conversion) ConvertObjects(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	target := req.GetTarget()
+	if target.GetGroup() != v1.APIGroup || target.GetKind() != "Playlist" {
+		return conversionError(req, fmt.Sprintf("playlist converts only playlists, not %s %s", target.GetGroup(), target.GetKind())), nil
 	}
-	gvV1 := schema.GroupVersion{
-		Group:   playlistv1.PlaylistKind().Group(),
-		Version: playlistv1.PlaylistKind().Version(),
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+	for _, raw := range req.GetObjects() {
+		out := &v1.Playlist{}
+		if err := json.Unmarshal(raw, out); err != nil {
+			return conversionError(req, fmt.Sprintf("reading the playlist: %v", err)), nil
+		}
+		if out.Kind != "Playlist" {
+			return conversionError(req, fmt.Sprintf("playlist converts only playlists, not %q", out.Kind)), nil
+		}
+		out.APIVersion = v1.APIGroup + "/" + target.GetVersion()
+		b, err := json.Marshal(out)
+		if err != nil {
+			return nil, err
+		}
+		converted = append(converted, pluginproto.ConvertObjectsResponse_Object_builder{Raw: b}.Build())
 	}
-	return map[schema.GroupVersion][]resource.Kind{
-		gvV0alpha1: {playlistv0alpha1.PlaylistKind()},
-		gvV1:       {playlistv1.PlaylistKind()},
-	}
+	return pluginproto.ConvertObjectsResponse_builder{Uid: new(req.GetUid()), Converted: converted}.Build(), nil
+}
+
+func conversionError(req *pluginproto.ConvertObjectsRequest, message string) *pluginproto.ConvertObjectsResponse {
+	return pluginproto.ConvertObjectsResponse_builder{
+		Uid: new(req.GetUid()),
+		Error: pluginproto.StatusResult_builder{
+			Status:  new("Failure"),
+			Code:    new(int32(http.StatusBadRequest)),
+			Reason:  new("BadRequest"),
+			Message: new(message),
+		}.Build(),
+	}.Build()
 }
