@@ -17,8 +17,12 @@ import (
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/simple"
-	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/apiclient"
+	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
+	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/v3apis/manifestdata"
 	playlistmanifest "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
 	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
 	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
@@ -43,8 +47,6 @@ import (
 func CoreAppProviders(cfg *setting.Cfg) []app.Provider {
 	return []app.Provider{
 		simple.NewAppProvider(playlistmanifest.LocalManifest(), &playlistapp.PlaylistConfig{}, playlistapp.New),
-		// collections serves stars.
-		simple.NewAppProvider(collectionsmanifest.LocalManifest(), nil, collectionsapp.New),
 		// Without Defaults, preferences has no configured defaults to merge.
 		simple.NewAppProvider(preferencesmanifest.LocalManifest(), &preferencesapp.Config{
 			Defaults:          prefsapi.DefaultSpec(cfg),
@@ -63,11 +65,11 @@ func registerCoreAPIs() bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagRouterRegisterCoreAPIs, false, openfeature.TransactionContext(ctx))
 }
 
-// coreAppsFromInstallers builds a core app for each installer, and for the
-// apps in directInstallers. They call Grafana's API like an
+// coreAppsFromInstallers builds a core app for each installer, for the apps in
+// directInstallers, and for the v3CoreApps. They call Grafana's API like an
 // external app plugin does: through the local token exchange, as the caller. An
-// installer that cannot be served is skipped with a warning, so one bad app
-// does not leave the others unserved.
+// app that cannot be served is skipped with a warning, so one bad app does not
+// leave the others unserved.
 func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstaller, cfg *setting.Cfg, pluginAuth *pluginauth.Config) ([]CoreApp, error) {
 	if !pluginAuth.LocalTokens() || pluginAuth.LocalAPIURL() == "" {
 		return nil, fmt.Errorf("%s needs Grafana to sign plugin tokens itself, and a local API URL to reach", featuremgmt.FlagRouterRegisterCoreAPIs)
@@ -89,7 +91,30 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 		}
 		apps = append(apps, coreApp)
 	}
+	for _, v3App := range v3CoreApps() {
+		coreApp, err := newCoreAppFromHandlers(v3App, pluginAuth)
+		if err != nil {
+			log.Warn("router: skipping core app", "group", v3App.manifest.ManifestData.Group, "err", err)
+			continue
+		}
+		apps = append(apps, coreApp)
+	}
 	return apps, nil
+}
+
+// v3CoreApp is a core app written with grafana-plugin-sdk-go/v3 handlers, as
+// an app plugin is. The embedded API server has no installer for its group.
+type v3CoreApp struct {
+	manifest sdkapp.Manifest
+	// handlers returns the app's handlers, which call Grafana's API with api.
+	handlers func(api apiclient.APIClient) (plugin.Handlers, error)
+}
+
+func v3CoreApps() []v3CoreApp {
+	return []v3CoreApp{
+		// collections serves stars.
+		{manifest: collectionsmanifest.LocalManifest(), handlers: collectionsapp.New},
+	}
 }
 
 // directInstallers are the installers of the apps the embedded API server has
@@ -98,21 +123,6 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstaller {
 	log := logging.FromContext(ctx)
 	installers := []appsdk.AppInstaller{}
-
-	collectionsManifest := collectionsmanifest.LocalManifest()
-	collections, err := appsdk.NewDefaultAppInstaller(
-		simple.NewAppProvider(collectionsManifest, nil, collectionsapp.New),
-		app.Config{
-			KubeConfig:   rest.Config{}, // replaced when the installer initializes the app
-			ManifestData: *collectionsManifest.ManifestData,
-		},
-		collectionsmanifest.NewGoTypeAssociator(),
-	)
-	if err != nil {
-		log.Warn("router: skipping the collections app", "err", err)
-	} else {
-		installers = append(installers, collections)
-	}
 
 	// Without its config the app has no defaults to merge, and accepts any theme.
 	preferencesConfig := &preferencesapp.Config{
@@ -164,7 +174,9 @@ func coreAppPluginID(group string) string {
 // routerManifest is a copy of a generated manifest as the router serves it: the
 // deprecated routes moved to the OpenAPI paths, as when it is loaded from JSON.
 // The copy leaves the shared generated manifest as it is.
-func routerManifest(generated *app.ManifestData) (*app.ManifestData, error) {
+// The generated manifest may also be grafana-plugin-sdk-go/v3's, which has the
+// same JSON form.
+func routerManifest(generated any) (*app.ManifestData, error) {
 	raw, err := json.Marshal(generated)
 	if err != nil {
 		return nil, err
@@ -233,20 +245,9 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 		return CoreApp{}, err
 	}
 	pluginID := coreAppPluginID(manifest.Group)
-
-	policyManifest := withOwnAccessKinds(manifest)
-	token, err := v3.IssueLocalAccessPolicyToken(pluginID, policyManifest)
+	kubeConfig, err := coreAppKubeConfig(pluginID, manifest, pluginAuth)
 	if err != nil {
 		return CoreApp{}, err
-	}
-	apiURL := pluginAuth.LocalAPIURL()
-	var kubeConfig *rest.Config
-	kubeConfig, err = k8s.NewTokenExchangeRestConfig(
-		k8s.TokenExchangeCredentials{Token: token, TokenExchangeURL: apiURL + pluginauth.TokenExchangePath},
-		k8s.RemoteServiceTarget{Host: apiURL, Audiences: tokenExchangeAudiences(policyManifest)},
-	)
-	if err != nil {
-		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
 	if err := installer.InitializeApp(*kubeConfig); err != nil && !errors.Is(err, appsdk.ErrAppAlreadyInitialized) {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
@@ -255,12 +256,73 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
+	return serveCoreApp(pluginID, manifest, appadapter.ServeOpts(a))
+}
 
+// newCoreAppFromHandlers gives a v3 app a client for Grafana's API that acts
+// as the caller, and serves its handlers from an in-process client.
+func newCoreAppFromHandlers(a v3CoreApp, pluginAuth *pluginauth.Config) (CoreApp, error) {
+	manifest, err := routerManifest(a.manifest.ManifestData)
+	if err != nil {
+		return CoreApp{}, err
+	}
+	pluginID := coreAppPluginID(manifest.Group)
+	kubeConfig, err := coreAppKubeConfig(pluginID, manifest, pluginAuth)
+	if err != nil {
+		return CoreApp{}, err
+	}
+	// The plugin SDK reads an app plugin's API credentials from its environment,
+	// so an app in Grafana's process gets the token exchange transport here.
+	httpClient, err := rest.HTTPClientFor(kubeConfig)
+	if err != nil {
+		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
+	}
+	api, err := apiclient.NewHTTPAPIClient(kubeConfig.Host, httpClient)
+	if err != nil {
+		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
+	}
+	handlers, err := a.handlers(api)
+	if err != nil {
+		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
+	}
+	opts := grpcplugin.ServerOptions{
+		RouteHandler: handlers.RouteHandler,
+		Admission:    handlers.Admission,
+		Conversion:   handlers.Conversion,
+		DataQuery:    handlers.DataQuery,
+	}
+	if handlers.Health != nil {
+		opts.Health = handlers.Health.CheckHealth
+	}
+	return serveCoreApp(pluginID, manifest, opts)
+}
+
+// coreAppKubeConfig issues the core app's access policy token, and returns
+// the configuration that calls Grafana's API with it.
+func coreAppKubeConfig(pluginID string, manifest *app.ManifestData, pluginAuth *pluginauth.Config) (*rest.Config, error) {
+	policyManifest := withOwnAccessKinds(manifest)
+	token, err := v3.IssueLocalAccessPolicyToken(pluginID, policyManifest)
+	if err != nil {
+		return nil, err
+	}
+	apiURL := pluginAuth.LocalAPIURL()
+	kubeConfig, err := k8s.NewTokenExchangeRestConfig(
+		k8s.TokenExchangeCredentials{Token: token, TokenExchangeURL: apiURL + pluginauth.TokenExchangePath},
+		k8s.RemoteServiceTarget{Host: apiURL, Audiences: tokenExchangeAudiences(policyManifest)},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", pluginID, err)
+	}
+	return kubeConfig, nil
+}
+
+// serveCoreApp serves opts from an in-process client that accepts the tokens
+// Grafana issues for the app.
+func serveCoreApp(pluginID string, manifest *app.ManifestData, opts grpcplugin.ServerOptions) (CoreApp, error) {
 	keys, err := v3.LocalKeyRetriever()
 	if err != nil {
 		return CoreApp{}, err
 	}
-	opts := appadapter.ServeOpts(a)
 	opts.PluginID = pluginID
 	opts.Authentication.Authenticator = authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(
 		authn.VerifierConfig{AllowedAudiences: []string{pluginID, manifest.Group}}, keys))

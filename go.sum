@@ -1631,6 +1631,8 @@ github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
 github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216065549-0376c2bb7477 h1:MNfCJESZMHznkdradr1zG1SxCU4j+WU+XlPSVU5cGyA=
 github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216065549-0376c2bb7477/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216070850-d775e6136cfd h1:fWrpfjKnBFVtAyl15KVwIh+u6j2G5WYwImqtG63+xC4=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216070850-d775e6136cfd/go.mod h1:zGIMXgMVzk5EL4XU6LyS/grEeIboB0+BCcPPWmvIeyk=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000 h1:/5LKSYgLmAhwA4m6iGUD4w1YkydEWWjazn9qxCFT8W0=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000/go.mod h1:/ZklAgE1i4f3Z8uriXwESmCr1VLF8lBGaJspuaGuf78=
 github.com/grafana/memberlist v0.3.1-0.20260515134459-1798cf41aca7 h1:F5hMoc+tCK4AeUKfaL1XFEVEPSg+eKQe712fsSO/JA0=

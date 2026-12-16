@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,10 +14,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/resource"
-	"github.com/grafana/grafana/apps/collections/pkg/apis/collections/v1alpha1"
-	"github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
+	pluginv3 "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/pluginv3"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+
+	"github.com/grafana/grafana/apps/collections/pkg/v3apis/collections/v1alpha1"
+	"github.com/grafana/grafana/apps/collections/pkg/v3apis/manifestdata"
 )
 
 type fakeStars struct {
@@ -52,7 +55,7 @@ func (f *fakeStars) Delete(_ context.Context, id resource.Identifier, _ resource
 	return f.err
 }
 
-func starsParent(t *testing.T, name string, items ...string) *app.RawObject {
+func starsParent(t *testing.T, name string, items ...string) []byte {
 	t.Helper()
 	stars := &v1alpha1.Stars{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", ResourceVersion: "7"}}
 	for _, id := range items {
@@ -60,21 +63,23 @@ func starsParent(t *testing.T, name string, items ...string) *app.RawObject {
 	}
 	raw, err := json.Marshal(stars)
 	require.NoError(t, err)
-	return &app.RawObject{Raw: raw}
+	return raw
 }
 
-func call(t *testing.T, client starsClient, method, name, path string, parent *app.RawObject) (int, metav1.Status) {
+// call sends a request to the app's routes, with the parent the router would
+// read and pass along.
+func call(t *testing.T, client starsClient, method, name, path string, parent []byte) (int, metav1.Status) {
 	t.Helper()
-	u, err := url.Parse("/apis/collections.grafana.app/v1alpha1/namespaces/default/stars/" + name + path)
-	require.NoError(t, err)
-	req := &app.CustomRouteRequest{URL: u, Method: method, Parent: parent}
-	req.ResourceIdentifier.Name = name
-	req.ResourceIdentifier.Namespace = "default"
-
+	req := httptest.NewRequestWithContext(t.Context(), method, "/apis/collections.grafana.app/v1alpha1/namespaces/default/stars/"+name+path, nil)
+	if parent != nil {
+		req = req.WithContext(resource.WithRouteRequestInfo(req.Context(), &resource.RouteRequestInfo{Parent: parent}))
+	}
 	w := httptest.NewRecorder()
-	require.NoError(t, (&starsRoutes{client: client}).update(t.Context(), w, req))
+	(&starsRoutes{client: client}).handler().ServeHTTP(w, req)
 	var status metav1.Status
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &status))
+	if strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &status))
+	}
 	return w.Code, status
 }
 
@@ -123,7 +128,7 @@ func TestStarsUpdate(t *testing.T) {
 
 	t.Run("the item must have a group, kind and id", func(t *testing.T) {
 		code, _ := call(t, &fakeStars{}, http.MethodPut, "user-1", "/update/dashboard.grafana.app/Dashboard", nil)
-		require.Equal(t, http.StatusBadRequest, code)
+		require.Equal(t, http.StatusNotFound, code)
 	})
 
 	t.Run("storage errors keep their status", func(t *testing.T) {
@@ -153,30 +158,60 @@ func TestStarsUpdate(t *testing.T) {
 	})
 
 	t.Run("without an API connection the route is unavailable", func(t *testing.T) {
-		u, _ := url.Parse("/x" + addPath)
-		req := &app.CustomRouteRequest{URL: u, Method: http.MethodPut}
-		w := httptest.NewRecorder()
-		require.NoError(t, (&starsRoutes{}).update(t.Context(), w, req))
-		require.Equal(t, http.StatusServiceUnavailable, w.Code)
+		code, _ := call(t, nil, http.MethodPut, "user-1", addPath, nil)
+		require.Equal(t, http.StatusServiceUnavailable, code)
 	})
 }
 
-func TestMutateStarsNormalizes(t *testing.T) {
+func TestAdmissionNormalizes(t *testing.T) {
 	stars := &v1alpha1.Stars{}
 	stars.Spec.Resource = []v1alpha1.StarsResource{
 		{Group: "dashboard.grafana.app", Kind: "Dashboard", Names: []string{"b", "a", "b"}},
 		{Group: "dashboard.grafana.app", Kind: "Folder"},
 	}
-	res, err := mutateStars(t.Context(), &app.AdmissionRequest{Object: stars})
+	raw, err := json.Marshal(stars)
 	require.NoError(t, err)
-	got := res.UpdatedObject.(*v1alpha1.Stars)
+	req := pluginv3.AdmissionReviewRequest_builder{
+		Kind:        pluginv3.GroupVersionKind_builder{Group: new(v1alpha1.APIGroup), Version: new(v1alpha1.APIVersion), Kind: new("Stars")}.Build(),
+		Operation:   pluginv3.AdmissionReviewRequest_OPERATION_CREATE.Enum(),
+		ObjectBytes: raw,
+	}.Build()
+
+	res, err := admission{}.AdmissionReview(t.Context(), req)
+	require.NoError(t, err)
+	require.True(t, res.GetAllowed())
+	got := &v1alpha1.Stars{}
+	require.NoError(t, json.Unmarshal(res.GetObjectBytes(), got))
 	require.Len(t, got.Spec.Resource, 1, "an entry without names is dropped")
 	require.Equal(t, []string{"b", "a"}, got.Spec.Resource[0].Names, "duplicates are removed")
 }
 
-// The app and the manifest must agree on what the app serves.
-func TestNewMatchesManifest(t *testing.T) {
-	manifest := manifestdata.LocalManifest().ManifestData
-	_, err := New(app.Config{ManifestData: *manifest})
+var pathParam = regexp.MustCompile(`\{[^}]+\}`)
+
+// The app must serve every route the manifest declares.
+func TestRoutesMatchManifest(t *testing.T) {
+	handler := (&starsRoutes{}).handler()
+	for _, version := range manifestdata.LocalManifest().ManifestData.Versions {
+		declared, problems := routes.Parse(version, routes.Options{})
+		require.Empty(t, problems)
+		require.NotEmpty(t, declared)
+		for _, route := range declared {
+			path := "/apis/" + v1alpha1.APIGroup + "/" + version.Name + "/" + pathParam.ReplaceAllString(route.Pattern, "x")
+			operations := routes.Operations(&route.Operations)
+			require.NotEmpty(t, operations, route.Declared)
+			for method := range operations {
+				req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				require.Equal(t, http.StatusServiceUnavailable, w.Code, "%s %s", method, route.Declared)
+			}
+		}
+	}
+}
+
+func TestNew(t *testing.T) {
+	handlers, err := New(nil)
 	require.NoError(t, err)
+	require.NotNil(t, handlers.Admission)
+	require.NotNil(t, handlers.RouteHandler)
 }
